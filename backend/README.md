@@ -51,10 +51,13 @@ Set the Vite build variable `VITE_API_BASE_URL` to the backend origin, for examp
 
 ## Deployment
 
-- **Render:** `render.yaml` points to this directory, installs with `npm ci`, starts with `npm start`, and checks `/api/v1/health`.
-- **Railway:** Create a service from this repository and set its root directory to `/backend`. Railpack can install from `package-lock.json`; the start command is `npm start`, and the healthcheck path is `/api/v1/health`. The server binds to `0.0.0.0` and Railway's injected `PORT`.
-- **Vercel:** Set the Vercel project root to `backend`. `api/index.js` connects to MongoDB and exports the Express application without opening a persistent listener. Operational records are shared through MongoDB across serverless instances.
+- **Railway:** Deploy from this repository with root directory set to `/backend`. Railway uses `backend/railway.json` (or `backend/nixpacks.toml` / `backend/Procfile`), installs with `npm ci`, and starts with `npm start`. The healthcheck path is `/api/v1/health`. The server automatically binds to `0.0.0.0` and Railway's injected `PORT`.
+- **Frontend (Vercel):** The frontend React/Vite application is deployed to Vercel using root `vercel.json`. Set `VITE_API_BASE_URL` to the public Railway backend URL (e.g. `https://resquard-api.up.railway.app`).
 
-For Railway, keep using the existing MongoDB Atlas database and set `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, and `FRONTEND_URL` as service variables. Railway supplies `PORT`; do not hardcode it. `JWT_EXPIRES_IN` defaults to `7d`. Add the Railway public origin as Vercel's `VITE_API_BASE_URL` after the Railway healthcheck succeeds. Include the production Vercel origin in `FRONTEND_URL`; comma-separated origins are supported.
+For Railway, connect your MongoDB Atlas database and set the following service variables:
+- `NODE_ENV=production`
+- `MONGODB_URI=<your-mongodb-atlas-connection-string>`
+- `JWT_SECRET=<strong-random-secret>`
+- `FRONTEND_URL=https://<your-vercel-domain>.vercel.app` (comma-separated origins supported)
 
-Never put server secrets in Vite `VITE_*` variables because those values are bundled into browser assets. Keep the Render service and its configuration during migration so the previous backend remains available for rollback until Railway and Vercel have been verified.
+Railway automatically injects `PORT`; do not hardcode it. `JWT_EXPIRES_IN` defaults to `7d`. Never put backend secrets into Vite `VITE_*` variables.

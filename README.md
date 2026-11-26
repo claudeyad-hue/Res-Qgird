@@ -36,9 +36,8 @@ The backend exposes health, authentication, incidents, resources, hospitals, tea
 
 ## Deployment
 
-- **Frontend:** Deploy the root project to Vercel. Set `VITE_API_BASE_URL` to the deployed backend origin at build time.
-- **Backend:** `render.yaml` configures the Render service. Production requires `MONGODB_URI`, a strong `JWT_SECRET`, and the frontend origin in `FRONTEND_URL`.
-- A Vercel backend entry point is also configured under `backend/`, with the backend directory as the Vercel project root.
+- **Frontend (Vercel):** Deploy the root project to Vercel with framework preset Vite (`vercel.json`). Set `VITE_API_BASE_URL` to the deployed Railway backend origin at build time.
+- **Backend (Railway):** Deploy the Express API on Railway using `backend/railway.json` (or root `railway.json`). Set root directory to `/backend` if deploying as a sub-service, or deploy from root. Production requires `NODE_ENV=production`, `MONGODB_URI`, a strong `JWT_SECRET`, and the frontend origin in `FRONTEND_URL`. Health check endpoint is `/api/v1/health`.
 
 Production operational records persist in MongoDB. Configure a production database with appropriate backups and access controls before using operational data. If the production database disconnects, the health endpoint reports not-ready and APIs return service unavailable rather than serving demo records. The optional development seed script clears collections before inserting fixtures; do not run it against a database containing records you need.
 
