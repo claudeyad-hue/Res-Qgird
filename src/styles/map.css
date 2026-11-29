@@ -5,6 +5,10 @@
 .disaster-map-wrapper {
   position: relative;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  isolation: isolate;
+  z-index: 0;
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -22,7 +26,32 @@
 .disaster-map-wrapper.variant-mini {
   height: 360px;
   min-height: 320px;
+  width: auto;
   margin: var(--card-pad);
+}
+
+/* Fullscreen is opt-in; restore the map to its normal parent size on exit. */
+.disaster-map-wrapper:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface, #fff);
+}
+
+.disaster-map-wrapper:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface, #fff);
 }
 
 .disaster-map-container {

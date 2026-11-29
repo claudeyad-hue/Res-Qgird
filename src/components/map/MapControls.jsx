@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { GHAZIABAD_CONFIG } from '../../utils/geoUtils';
@@ -10,6 +10,18 @@ export default function MapControls({
   mapWrapperRef,
 }) {
   const map = useMap();
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      window.requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
+  }, [map]);
 
   const handleResetView = () => {
     // Reset view to Ghaziabad operational response center

@@ -409,9 +409,11 @@ a {
   gap: var(--card-gap);
   margin-bottom: var(--space-section);
   align-items: start;
+  min-width: 0;
 }
 
 .panel {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
