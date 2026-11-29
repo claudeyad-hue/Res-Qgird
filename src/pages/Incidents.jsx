@@ -14,7 +14,7 @@ export default function Incidents() {
     assignTeam, updateIncidentStatus,
     isReportModalOpen, openReportModal, closeReportModal,
     reportIncident,
-    authApiConfigured,
+    user,
     userLocation,
   } = useApp();
 
@@ -60,7 +60,7 @@ export default function Incidents() {
           searchQuery={search}
           onSearchChange={setSearch}
           onReportClick={openReportModal}
-          canReport={authApiConfigured}
+          canReport={['admin', 'operator', 'responder'].includes(String(user?.role || '').toLowerCase())}
         />
         <IncidentTable
           incidents={filtered}

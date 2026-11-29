@@ -12,7 +12,6 @@ import ReportIncidentMapModal from '../components/map/ReportIncidentMapModal';
 export default function MapPage() {
   const {
     user,
-    authApiConfigured,
     incidents,
     hospitals,
     drawer,
@@ -78,7 +77,7 @@ export default function MapPage() {
         timeRangeFilter={timeRangeFilter}
         onTimeRangeFilterChange={setTimeRangeFilter}
         onReportClick={() => openReportModal()}
-        canReport={authApiConfigured}
+        canReport={['admin', 'operator', 'responder'].includes(String(user?.role || '').toLowerCase())}
         onResetFilters={handleResetFilters}
       />
 
