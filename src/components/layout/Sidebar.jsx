@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { to: '/incidents', label: 'Incidents', icon: '⚠' },
   { to: '/resources', label: 'Resources', icon: '◧' },
   { to: '/hospitals', label: 'Hospitals', icon: '✚' },
-  { to: '/ambulances', label: 'Ambulances', icon: '🚑' },
+  { to: '/ambulances', label: 'Ambulances', icon: '' },
 ];
 
 const NAV_BOTTOM = [
@@ -32,7 +32,7 @@ export default function Sidebar({ onNavigate }) {
           data-screen={item['data-screen']}
           onClick={() => onNavigate?.()}
         >
-          <span>{item.icon}</span>
+          <span aria-hidden="true">{item.icon}</span>
           <span>{item.label}</span>
           {item.to === '/incidents' && criticalCount > 0 && (
             <span className="nav-tag">{criticalCount}</span>
@@ -50,7 +50,7 @@ export default function Sidebar({ onNavigate }) {
           data-screen={item['data-screen']}
           onClick={() => onNavigate?.()}
         >
-          <span>{item.icon}</span>
+          <span aria-hidden="true">{item.icon}</span>
           <span>{item.label}</span>
         </NavLink>
       ))}
