@@ -20,6 +20,11 @@ import sosRoutes from './routes/sosRoutes.js';
 
 const app = express();
 
+// Railway places one trusted proxy in front of the service. This lets rate
+// limiting use the client IP from X-Forwarded-For without trusting arbitrary
+// forwarded headers from every hop.
+if (env.isProduction) app.set('trust proxy', 1);
+
 // 1. Security Headers via Helmet
 app.use(
   helmet({
