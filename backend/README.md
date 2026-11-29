@@ -1,6 +1,6 @@
 # ResQGrid API
 
-Canonical Express 4 backend for the React console. Operational data is stored in PostgreSQL. Spatial columns use PostGIS `geography(Point,4326)` with GiST indexes. The frontend continues to call the `/api` route alias.
+Canonical Express 4 backend for the React console. Operational data is stored in PostgreSQL. Coordinates are stored as latitude and longitude; proximity searches use PostgreSQL great-circle distance calculations. The frontend continues to call the `/api` route alias.
 
 ## Local configuration
 
@@ -12,13 +12,13 @@ npm run db:migrate
 npm run dev
 ```
 
-`db:migrate` applies ordered SQL migrations from `backend/db/migrations` and records them in `schema_migrations`. The database role used for migrations needs permission to create PostGIS and application tables. Run the API with a restricted role that has only the required table CRUD and sequence permissions. `npm run db:check` reports connection, PostGIS, migration and table status. `npm test` runs PostgreSQL, PostGIS, SQL and HTTP checks and requires a migrated database in `DATABASE_URL`.
+`db:migrate` applies ordered SQL migrations from `backend/db/migrations` and records them in `schema_migrations`. The database role used for migrations needs permission to create application tables. Run the API with a restricted role that has only the required table CRUD and sequence permissions. `npm run db:check` reports connection, migration and table status. `npm test` runs PostgreSQL, SQL and HTTP checks and requires a migrated database in `DATABASE_URL`.
 
 The API does not use in-memory fallback storage. In development without PostgreSQL, the server starts so the health endpoint can report not-ready; database-backed requests return an error. Production startup requires `DATABASE_URL` and `JWT_SECRET`.
 
 ## Data model
 
-The migration creates `roles`, `users`, `incidents`, `emergency_sos_requests`, `teams`, `team_members`, `hospitals`, `hospital_availability`, `hospital_specialties`, `hospital_source_urls`, `resources`, `resource_allocations`, `incident_updates`, `ambulances`, `ambulance_facilities`, and `user_hospital_assignments`. Foreign keys preserve relationships; allocations are retained if a resource is deleted (the delete is restricted). Coordinates are stored as longitude/latitude plus PostGIS geography for API compatibility and indexed location search.
+The migration creates `roles`, `users`, `incidents`, `emergency_sos_requests`, `teams`, `team_members`, `hospitals`, `hospital_availability`, `hospital_specialties`, `hospital_source_urls`, `resources`, `resource_allocations`, `incident_updates`, `ambulances`, `ambulance_facilities`, and `user_hospital_assignments`. Foreign keys preserve relationships; allocations are retained if a resource is deleted (the delete is restricted). Coordinates are stored as longitude/latitude and indexed for location search; nearby searches calculate great-circle distance in PostgreSQL.
 
 ## API
 
@@ -41,7 +41,6 @@ Writes are parameterized. Public registration always assigns `viewer`; elevated 
 ## Deployment
 
 - **Railway API:** use `/backend` as the service root (or the root Railway config), set `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL`. Keep the database URL private. Railway provides its internal PostgreSQL URL as a Railway variable reference; the API does not need a public database endpoint.
-- **PostGIS database:** ensure the PostgreSQL image/plan includes the PostGIS extension before running migrations. Railway's default PostgreSQL offering and PostGIS templates have different extension availability; see [Railway PostgreSQL](https://docs.railway.com/databases/postgresql) and its [database extension guidance](https://docs.railway.com/databases/database-view). The migration runs `CREATE EXTENSION postgis`; it will fail clearly if the server image lacks the extension or the migration role cannot create it.
 - **Vercel frontend:** set `VITE_API_BASE_URL` to the public backend origin. Only the API URL is public.
 
 ## Existing MongoDB data

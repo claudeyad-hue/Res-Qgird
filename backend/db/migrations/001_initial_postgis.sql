@@ -1,4 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE TABLE IF NOT EXISTS roles (code varchar(30) PRIMARY KEY, description varchar(120) NOT NULL);
 INSERT INTO roles(code,description) VALUES
   ('admin','System administrator'),('operator','Incident and resource operator'),('responder','Rescue team member'),
@@ -15,7 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS hospitals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), hospital_code varchar(100) NOT NULL UNIQUE,
   name varchar(180) NOT NULL, category varchar(100) NOT NULL DEFAULT 'Hospital', ownership varchar(50) NOT NULL DEFAULT 'not-published',
-  address varchar(500), latitude double precision, longitude double precision, location geography(Point,4326),
+  address varchar(500), latitude double precision, longitude double precision,
   contact varchar(100), emergency_service_listed boolean, total_beds integer, available_beds integer,
   total_icu_beds integer, available_icu_beds integer, ambulances_count integer,
   emergency_status varchar(50) NOT NULL DEFAULT 'unknown', verification_status varchar(50) NOT NULL DEFAULT 'unverified', source_url varchar(1000),
@@ -37,7 +36,7 @@ CREATE TABLE IF NOT EXISTS hospital_availability (
 CREATE TABLE IF NOT EXISTS teams (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), team_code varchar(50) NOT NULL UNIQUE, name varchar(100) NOT NULL,
   type varchar(100) NOT NULL, address varchar(500) NOT NULL DEFAULT '', latitude double precision, longitude double precision,
-  location geography(Point,4326), availability varchar(30) NOT NULL DEFAULT 'available', current_incident_id uuid,
+  availability varchar(30) NOT NULL DEFAULT 'available', current_incident_id uuid,
   current_incident_code varchar(50), contact varchar(100) NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS team_members (
@@ -47,7 +46,7 @@ CREATE TABLE IF NOT EXISTS team_members (
 CREATE TABLE IF NOT EXISTS incidents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), incident_code varchar(50) NOT NULL UNIQUE, title varchar(200) NOT NULL,
   description text NOT NULL, type varchar(100) NOT NULL, severity varchar(20) NOT NULL DEFAULT 'medium', status varchar(30) NOT NULL DEFAULT 'reported',
-  address varchar(500) NOT NULL, latitude double precision NOT NULL, longitude double precision NOT NULL, location geography(Point,4326) NOT NULL,
+  address varchar(500) NOT NULL, latitude double precision NOT NULL, longitude double precision NOT NULL,
   reported_by varchar(200) NOT NULL DEFAULT 'Public / Field Report', reported_by_id uuid REFERENCES users(id) ON DELETE SET NULL,
   assigned_team_id uuid REFERENCES teams(id) ON DELETE SET NULL, assigned_team_name varchar(100), affected_people integer NOT NULL DEFAULT 0,
   priority integer NOT NULL DEFAULT 3, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
@@ -62,14 +61,14 @@ CREATE TABLE IF NOT EXISTS incident_updates (
 CREATE TABLE IF NOT EXISTS emergency_sos_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), request_code varchar(50) NOT NULL UNIQUE, user_id uuid REFERENCES users(id) ON DELETE SET NULL,
   contact_name varchar(150) NOT NULL, contact_phone varchar(50) NOT NULL, description text NOT NULL DEFAULT '', status varchar(30) NOT NULL DEFAULT 'open',
-  latitude double precision NOT NULL, longitude double precision NOT NULL, location geography(Point,4326) NOT NULL,
+  latitude double precision NOT NULL, longitude double precision NOT NULL,
   incident_id uuid REFERENCES incidents(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (latitude BETWEEN -90 AND 90), CHECK (longitude BETWEEN -180 AND 180)
 );
 CREATE TABLE IF NOT EXISTS resources (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), resource_code varchar(50) NOT NULL UNIQUE, name varchar(120) NOT NULL, type varchar(100) NOT NULL,
   quantity double precision NOT NULL, available_quantity double precision NOT NULL, unit varchar(50) NOT NULL DEFAULT 'units', address varchar(500) NOT NULL DEFAULT '',
-  latitude double precision, longitude double precision, location geography(Point,4326), status varchar(30) NOT NULL DEFAULT 'available',
+  latitude double precision, longitude double precision, status varchar(30) NOT NULL DEFAULT 'available',
   assigned_incident_id uuid REFERENCES incidents(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (quantity >= 0), CHECK (available_quantity >= 0 AND available_quantity <= quantity)
 );
@@ -84,7 +83,7 @@ CREATE TABLE IF NOT EXISTS ambulances (
   name varchar(180) NOT NULL, provider_name varchar(180) NOT NULL, ownership varchar(30) NOT NULL DEFAULT 'unknown',
   category varchar(50) NOT NULL, service_type varchar(100) NOT NULL, contact_number varchar(40), alternate_contact varchar(40), address varchar(300),
   city varchar(100) NOT NULL DEFAULT 'Ghaziabad', district varchar(100) NOT NULL DEFAULT 'Ghaziabad', state varchar(100) NOT NULL DEFAULT 'Uttar Pradesh',
-  latitude double precision, longitude double precision, location geography(Point,4326), vehicle_type varchar(100), operating_hours varchar(120),
+  latitude double precision, longitude double precision, vehicle_type varchar(100), operating_hours varchar(120),
   availability_status varchar(30) NOT NULL DEFAULT 'unknown', verification_status varchar(30) NOT NULL DEFAULT 'unverified', source_url varchar(1000) NOT NULL,
   scope varchar(30) NOT NULL DEFAULT 'provider-location', published_fleet_count integer, source_published_at timestamptz, last_verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
@@ -96,12 +95,12 @@ CREATE TABLE IF NOT EXISTS user_hospital_assignments (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, hospital_id uuid NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
   PRIMARY KEY (user_id, hospital_id)
 );
-CREATE INDEX IF NOT EXISTS hospitals_location_gix ON hospitals USING gist(location);
-CREATE INDEX IF NOT EXISTS teams_location_gix ON teams USING gist(location);
-CREATE INDEX IF NOT EXISTS incidents_location_gix ON incidents USING gist(location);
-CREATE INDEX IF NOT EXISTS emergency_sos_location_gix ON emergency_sos_requests USING gist(location);
-CREATE INDEX IF NOT EXISTS resources_location_gix ON resources USING gist(location);
-CREATE INDEX IF NOT EXISTS ambulances_location_gix ON ambulances USING gist(location);
+CREATE INDEX IF NOT EXISTS hospitals_coordinates_idx ON hospitals(latitude, longitude);
+CREATE INDEX IF NOT EXISTS teams_coordinates_idx ON teams(latitude, longitude);
+CREATE INDEX IF NOT EXISTS incidents_coordinates_idx ON incidents(latitude, longitude);
+CREATE INDEX IF NOT EXISTS emergency_sos_coordinates_idx ON emergency_sos_requests(latitude, longitude);
+CREATE INDEX IF NOT EXISTS resources_coordinates_idx ON resources(latitude, longitude);
+CREATE INDEX IF NOT EXISTS ambulances_coordinates_idx ON ambulances(latitude, longitude);
 CREATE INDEX IF NOT EXISTS incidents_created_at_idx ON incidents(created_at DESC);
 CREATE INDEX IF NOT EXISTS incident_updates_incident_created_idx ON incident_updates(incident_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS resource_allocations_resource_idx ON resource_allocations(resource_id, allocated_at DESC);

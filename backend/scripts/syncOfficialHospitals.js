@@ -13,14 +13,12 @@ try {
     for (const hospital of GHAZIABAD_HOSPITALS) {
       const sources = hospital.sources || [];
       const result = await client.query(`
-        INSERT INTO hospitals(hospital_code,name,category,ownership,address,latitude,longitude,location,contact,
+        INSERT INTO hospitals(hospital_code,name,category,ownership,address,latitude,longitude,contact,
           emergency_service_listed,total_beds,available_beds,total_icu_beds,available_icu_beds,ambulances_count,
           emergency_status,verification_status,source_url)
-        VALUES($1,$2,$3,$4,$5,$6,$7,
-          CASE WHEN $6::float8 IS NULL OR $7::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($7,$6),4326)::geography END,
-          $8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
         ON CONFLICT(hospital_code) DO UPDATE SET name=EXCLUDED.name,category=EXCLUDED.category,ownership=EXCLUDED.ownership,
-          address=EXCLUDED.address,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,location=EXCLUDED.location,
+          address=EXCLUDED.address,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
           contact=EXCLUDED.contact,emergency_service_listed=EXCLUDED.emergency_service_listed,
           verification_status=EXCLUDED.verification_status,source_url=EXCLUDED.source_url,updated_at=now()
         RETURNING id`, [hospital.hospitalCode || hospital.id, hospital.name, hospital.category || 'Hospital',

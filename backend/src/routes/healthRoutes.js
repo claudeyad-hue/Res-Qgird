@@ -20,7 +20,7 @@ router.get('/', async (req, res, next) => {
       storage: dbConnected ? 'postgresql' : 'unavailable',
       userStore: dbConnected ? 'postgresql' : 'unavailable',
       notice: dbConnected
-        ? 'Operational records are persisted in PostgreSQL with PostGIS support.'
+        ? 'Operational records are persisted in PostgreSQL; coordinate searches use latitude and longitude.'
         : 'PostgreSQL is disconnected or not configured. Database-backed routes are unavailable.',
       operationalArea: 'Ghaziabad, Uttar Pradesh, India',
       environment: env.NODE_ENV,

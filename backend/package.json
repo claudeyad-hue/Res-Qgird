@@ -1,7 +1,7 @@
 {
   "name": "resquard-backend",
   "version": "1.0.0",
-  "description": "ResQGrid Express API with PostgreSQL and PostGIS",
+  "description": "ResQGrid Express API with PostgreSQL",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
