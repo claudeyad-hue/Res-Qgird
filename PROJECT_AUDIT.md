@@ -37,13 +37,15 @@ Audit date: 2026-11-29
 - Incidents, teams, ambulances, resources, and hospitals API responses were not independently inspected in the browser Network panel. No API is reported as healthy based on this audit.
 - Dashboard displayed zero active incidents, zero critical incidents, zero deployed/assigned units, and empty resource/recent-activity states; it displayed 23 hospital directory listings and 2 mapped locations. This confirms rendered content only, not API response status or freshness.
 
-## Change made
+## Follow-up after the provided Ambulances screenshot
 
-- Removed the hard-coded ambulance emoji from the Ambulances sidebar item after identifying it in the supplied screenshot. The interactive map's ambulance marker remains unchanged.
-- No backend, database, Railway, Vercel, or API configuration was changed.
+- The user asked to restore the ambulance sidebar sign; `🚑` has been restored.
+- The red page message comes from the backend's generic production 500 response. The source handler logs the underlying exception as `[Server Error] GET ...` in Railway logs. The local read-only database status command could not connect because this workspace has no `DATABASE_URL`, and the Railway CLI is not installed.
+- The repository's Railway configs contain a pre-deploy migration command, and the migration defines the ambulance tables. The runtime schema and exception were not available to confirm, so no backend or database change was made.
+- No API configuration or deployment setting was changed.
 
 ## Remaining checks
 
-- Inspect the actual `/api/ambulances` Network response and Railway log line for the matching request to identify the server exception.
+- Inspect the actual `/api/ambulances` Network response and Railway log line for the matching request to identify the server exception. Until then, the server error remains unresolved.
 - Browser-test all remaining pages, map controls, fullscreen return behavior, scrolling, and desktop/tablet/mobile sizes.
 - Recheck dashboard data/API requests after the ambulance server exception is resolved.
