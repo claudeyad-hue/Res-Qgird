@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getTeams,
+  getNearbyTeams,
   getTeamById,
   createTeam,
   updateTeam,
@@ -30,6 +31,7 @@ function requireTeamAuth(req, res, next) {
 }
 
 router.get('/', getTeams);
+router.get('/nearby', getNearbyTeams);
 router.get('/:id', getTeamById);
 router.post('/', requireTeamAuth, createTeam);
 router.put('/:id', requireTeamAuth, updateTeam);

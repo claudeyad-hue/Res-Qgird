@@ -16,6 +16,7 @@ import teamRoutes from './routes/teamRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import routingRoutes from './routes/routingRoutes.js';
 import ambulanceRoutes from './routes/ambulanceRoutes.js';
+import sosRoutes from './routes/sosRoutes.js';
 
 const app = express();
 
@@ -85,6 +86,7 @@ v1Router.use('/incidents', incidentRoutes);
 v1Router.use('/resources', resourceRoutes);
 v1Router.use('/hospitals', hospitalRoutes);
 v1Router.use('/ambulances', ambulanceRoutes);
+v1Router.use('/sos', sosRoutes);
 v1Router.use('/teams', teamRoutes);
 v1Router.use('/dashboard', dashboardRoutes);
 v1Router.use('/routes', routingRoutes);

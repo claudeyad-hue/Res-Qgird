@@ -1,0 +1,11 @@
+import {Router} from 'express';
+import {create,list,get,updateStatus,nearby} from '../controllers/sosController.js';
+import {protect,optionalProtect} from '../middleware/authMiddleware.js';
+import {authorize} from '../middleware/roleMiddleware.js';
+const router=Router();
+router.post('/',optionalProtect,create);
+router.get('/',protect,authorize('admin','operator','responder'),list);
+router.get('/nearby',protect,authorize('admin','operator','responder'),nearby);
+router.get('/:id',protect,authorize('admin','operator','responder'),get);
+router.patch('/:id/status',protect,authorize('admin','operator','responder'),updateStatus);
+export default router;

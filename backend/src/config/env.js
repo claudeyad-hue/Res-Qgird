@@ -11,7 +11,11 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const PORT = parseInt(process.env.PORT, 10) || 5000;
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/resquard_db';
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const DB_POOL_MAX = Math.max(1, parseInt(process.env.DB_POOL_MAX, 10) || 10);
+const DB_SSL = process.env.DB_SSL === 'true';
+const DB_SSL_REJECT_UNAUTHORIZED = process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
+const DB_SSL_CA = process.env.DB_SSL_CA || undefined;
 const JWT_SECRET = process.env.JWT_SECRET || (NODE_ENV === 'production' ? null : 'resquard_development_secret_key_change_me');
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -23,15 +27,19 @@ if (NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   process.exit(1);
 }
 
-if (NODE_ENV === 'production' && !process.env.MONGODB_URI) {
-  console.error('FATAL ERROR: MONGODB_URI environment variable is required in production mode.');
+if (NODE_ENV === 'production' && !DATABASE_URL) {
+  console.error('FATAL ERROR: DATABASE_URL environment variable is required in production mode.');
   process.exit(1);
 }
 
 export const env = {
   NODE_ENV,
   PORT,
-  MONGODB_URI,
+  DATABASE_URL,
+  DB_POOL_MAX,
+  DB_SSL,
+  DB_SSL_REJECT_UNAUTHORIZED,
+  DB_SSL_CA,
   JWT_SECRET,
   JWT_EXPIRES_IN,
   FRONTEND_URL,

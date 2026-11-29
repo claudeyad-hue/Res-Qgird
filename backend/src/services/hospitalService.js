@@ -1,5 +1,5 @@
 import hospitalRepository from '../repositories/hospitalRepository.js';
-import { validateCoordinates, isPointInOperationalArea, calculateDistance } from '../utils/geoUtils.js';
+import { validateCoordinates, isPointInOperationalArea } from '../utils/geoUtils.js';
 
 function httpError(statusCode, errorCode, message) {
   const error = new Error(message);
@@ -11,7 +11,7 @@ function httpError(statusCode, errorCode, message) {
 function validateCount(value, field) {
   if (value === undefined || value === null || value === '') return null;
   const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) throw httpError(400, 'INVALID_BED_COUNTS', `${field} must be a non-negative number or blank.`);
+  if (!Number.isInteger(number) || number < 0) throw httpError(400, 'INVALID_BED_COUNTS', `${field} must be a non-negative whole number or blank.`);
   return number;
 }
 
@@ -31,17 +31,11 @@ class HospitalService {
     const geoCheck = validateCoordinates({ latitude: lat, longitude: lng });
     if (!geoCheck.insideArea) throw httpError(400, 'OUT_OF_OPERATIONAL_AREA', geoCheck.error || 'Requested coordinates are outside Ghaziabad.');
 
-    const { data: allHospitals } = await hospitalRepository.findAll({ limit: 100 });
-    const eligible = allHospitals.filter((hospital) => (
-      Number.isFinite(hospital.latitude) && Number.isFinite(hospital.longitude)
-      && isPointInOperationalArea(hospital)
-      && !['unavailable', 'closed', 'diverting'].includes(String(hospital.status || '').toLowerCase())
-    ));
+    const eligible = (await hospitalRepository.findNearest({ latitude: lat, longitude: lng, radiusMeters: 100000, limit: 100 }))
+      .filter((hospital) => isPointInOperationalArea(hospital)
+        && !['unavailable', 'closed', 'diverting'].includes(String(hospital.status || '').toLowerCase()));
     if (!eligible.length) throw httpError(404, 'NO_MAPPED_HOSPITAL', 'No hospital with verified coordinates is currently mapped in the Ghaziabad operational area.');
-    const candidates = eligible.map((hospital) => ({
-      hospital,
-      distanceKm: calculateDistance({ latitude: lat, longitude: lng }, hospital),
-    })).sort((a, b) => a.distanceKm - b.distanceKm);
+    const candidates = eligible.map((hospital) => ({ hospital, distanceKm: hospital.distanceKm }));
     return {
       hospital: candidates[0].hospital,
       distanceKm: candidates[0].distanceKm,
@@ -58,6 +52,13 @@ class HospitalService {
         availability: hospital.availabilityLabel || 'Live availability not connected',
       })),
     };
+  }
+
+  async findNearbyHospitals({latitude,longitude,radiusKm=25}={}) {
+    const lat=Number(latitude),lng=Number(longitude),radius=Number(radiusKm);
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(radius)||radius<=0||radius>100)throw httpError(400,'INVALID_NEARBY_QUERY','Provide valid latitude, longitude and radiusKm (0 to 100).');
+    const check=validateCoordinates({latitude:lat,longitude:lng});if(!check.insideArea)throw httpError(400,'OUT_OF_OPERATIONAL_AREA',check.error||'Requested coordinates are outside the supported operational area.');
+    return hospitalRepository.findNearest({latitude:lat,longitude:lng,radiusMeters:radius*1000,limit:100});
   }
 
   async createHospital(payload) {
@@ -100,6 +101,7 @@ class HospitalService {
     if (totalBeds !== null && availableBeds !== null && availableBeds > totalBeds) throw httpError(400, 'INVALID_BEDS_RANGE', 'Available beds cannot exceed total beds.');
     if (totalICUBeds !== null && availableICUBeds !== null && availableICUBeds > totalICUBeds) throw httpError(400, 'INVALID_ICU_BEDS_RANGE', 'Available ICU beds cannot exceed total ICU beds.');
     const update = { ...payload };
+    if (update.status !== undefined && update.emergencyStatus === undefined) update.emergencyStatus = update.status;
     if (payload.latitude !== undefined || payload.longitude !== undefined) {
       const lat = payload.latitude !== undefined ? Number(payload.latitude) : existing.latitude;
       const lng = payload.longitude !== undefined ? Number(payload.longitude) : existing.longitude;

@@ -20,6 +20,7 @@ class ResourceService {
   }
 
   async createResource(payload) {
+    if(!String(payload.name||'').trim()||String(payload.name).trim().length>120||!String(payload.type||'').trim()||String(payload.type).trim().length>100){const err=new Error('Resource name and type are required and must fit their field limits.');err.statusCode=400;err.errorCode='INVALID_RESOURCE_DETAILS';throw err;}
     const quantity = Number(payload.amount ?? payload.availableQuantity ?? payload.quantity);
     if (!Number.isFinite(quantity) || quantity < 0) {
       const err = new Error('A valid non-negative resource amount is required.');
@@ -33,6 +34,9 @@ class ResourceService {
       err.statusCode = 400;
       err.errorCode = 'INVALID_QUANTITY_RANGE';
       throw err;
+    }
+    if ((payload.latitude === undefined) !== (payload.longitude === undefined)) {
+      const err = new Error('Resource latitude and longitude must be supplied together.'); err.statusCode=400; err.errorCode='INCOMPLETE_COORDINATES'; throw err;
     }
     if (payload.latitude !== undefined && payload.longitude !== undefined) {
       const lat = parseFloat(payload.latitude);
@@ -67,8 +71,10 @@ class ResourceService {
     }
 
     if (updates.latitude !== undefined || updates.longitude !== undefined) {
-      const lat = parseFloat(updates.latitude);
-      const lng = parseFloat(updates.longitude);
+      const current=await this.getResourceById(id);
+      if ((updates.latitude===undefined&&current.latitude==null)||(updates.longitude===undefined&&current.longitude==null)||(updates.latitude==null)||(updates.longitude==null)) { const err=new Error('Both valid resource coordinates are required to update a mapped location.');err.statusCode=400;err.errorCode='INVALID_COORDINATES';throw err; }
+      const lat = Number(updates.latitude ?? current.latitude);
+      const lng = Number(updates.longitude ?? current.longitude);
       const geoCheck = validateCoordinates({ latitude: lat, longitude: lng });
       if (!geoCheck.insideArea) {
         const err = new Error(geoCheck.error || 'Updated coordinates are outside the operational area (Ghaziabad).');
@@ -118,7 +124,7 @@ class ResourceService {
       amount,
       destination,
       priority,
-      allocatedBy: user?._id || null,
+      allocatedById: user?.id || null,
     };
     const result = await resourceRepository.allocate(id, allocation);
     if (!result) {

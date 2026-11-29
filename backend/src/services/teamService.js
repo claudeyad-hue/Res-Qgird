@@ -1,4 +1,5 @@
 import teamRepository from '../repositories/teamRepository.js';
+import { validateCoordinates } from '../utils/geoUtils.js';
 
 const TEAM_STATUSES = ['available', 'assigned', 'deployed', 'standby', 'off-duty'];
 
@@ -51,6 +52,9 @@ class TeamService {
       error.errorCode = 'INVALID_STATUS';
       throw error;
     }
+    const hasLat=payload.latitude!=null,hasLng=payload.longitude!=null;
+    if(hasLat!==hasLng){const e=new Error('Team latitude and longitude must be supplied together.');e.statusCode=400;e.errorCode='INCOMPLETE_COORDINATES';throw e;}
+    if(hasLat){const check=validateCoordinates({latitude:Number(payload.latitude),longitude:Number(payload.longitude)});if(!check.insideArea){const e=new Error(check.error||'Team coordinates are outside the operational area.');e.statusCode=400;e.errorCode='OUT_OF_OPERATIONAL_AREA';throw e;}}
     return teamRepository.create({
       ...payload,
       availability: status,
@@ -77,6 +81,7 @@ class TeamService {
     }
     if (payload.latitude !== undefined) updates.latitude = Number(payload.latitude);
     if (payload.longitude !== undefined) updates.longitude = Number(payload.longitude);
+    if(payload.latitude!==undefined||payload.longitude!==undefined){const current=await this.getTeamById(id);const lat=payload.latitude!==undefined?Number(payload.latitude):Number(current.latitude);const lng=payload.longitude!==undefined?Number(payload.longitude):Number(current.longitude);if(current.latitude==null&&payload.latitude===undefined||current.longitude==null&&payload.longitude===undefined||!Number.isFinite(lat)||!Number.isFinite(lng)){const e=new Error('Valid team latitude and longitude are required together.');e.statusCode=400;e.errorCode='INVALID_COORDINATES';throw e;}const check=validateCoordinates({latitude:lat,longitude:lng});if(!check.insideArea){const e=new Error(check.error||'Team coordinates are outside the operational area.');e.statusCode=400;e.errorCode='OUT_OF_OPERATIONAL_AREA';throw e;}}
     return teamRepository.update(id, updates);
   }
 

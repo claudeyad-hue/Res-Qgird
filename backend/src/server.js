@@ -8,12 +8,13 @@ async function startServer() {
   try {
     console.log(`[Res-QGIRD Server] Starting in ${env.NODE_ENV} mode...`);
 
-    // 1. Connect to MongoDB (optional in Phase 1 standalone repository mode)
+    // PostgreSQL is the only operational data store. In development the API may
+    // start without it so /health can report a useful not-ready status.
     try {
-      await connectDatabase(env.MONGODB_URI);
+      await connectDatabase();
     } catch (dbErr) {
       if (env.isProduction) throw dbErr;
-      console.warn(`[Res-QGIRD Server] MongoDB not reachable (${dbErr.message}). Operating in in-memory repository mode.`);
+      console.warn(`[ResQGrid Server] PostgreSQL not reachable (${dbErr.message}). Database-backed routes will be unavailable.`);
     }
 
     // 2. Start HTTP server

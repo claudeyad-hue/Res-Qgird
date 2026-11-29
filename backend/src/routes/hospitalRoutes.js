@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getHospitals,
   getNearestHospital,
+  getNearbyHospitals,
   getHospitalById,
   createHospital,
   updateHospital,
@@ -32,6 +33,7 @@ function requireHospitalAuth(req, res, next) {
 }
 
 router.get('/', getHospitals);
+router.get('/nearby', getNearbyHospitals);
 router.get('/nearest', getNearestHospital); // Phase G: Nearest eligible hospital
 router.get('/:id', getHospitalById);
 router.patch('/:id/availability', protect, authorize('hospital_admin'), updateHospitalAvailability);

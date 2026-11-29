@@ -1,91 +1,12 @@
-import Team from '../models/Team.js';
-import Incident from '../models/Incident.js';
-import { codeQuery, mongoIsReady, serializeDocument } from './mongoRepositoryUtils.js';
-
-class TeamRepository {
-  constructor() {
-    this.teams = [];
-  }
-
-  async findAll() {
-    if (mongoIsReady()) {
-      const records = await Team.find({}).sort({ name: 1 });
-      return records.map(serializeDocument);
-    }
-    return this.teams.map((team) => ({ ...team, members: [...team.members] }));
-  }
-
-  async findById(id) {
-    if (mongoIsReady()) {
-      const record = await Team.findOne(codeQuery(Team, 'teamCode', id));
-      return serializeDocument(record);
-    }
-    const key = String(id).toLowerCase();
-    return this.teams.find((team) => String(team.id).toLowerCase() === key || String(team.teamCode).toLowerCase() === key) || null;
-  }
-
-  async create(team) {
-    if (mongoIsReady()) {
-      const teamCode = team.teamCode || `TEAM-${Date.now()}`;
-      const record = await Team.create({ ...team, teamCode });
-      return serializeDocument(record);
-    }
-    const maxId = this.teams.reduce((max, item) => Math.max(max, Number(String(item.teamCode).match(/\d+/)?.[0] || 0)), 0);
-    const record = { ...team, teamCode: team.teamCode || `TEAM-${String(maxId + 1).padStart(2, '0')}`, id: team.teamCode || `TEAM-${String(maxId + 1).padStart(2, '0')}` };
-    this.teams.push(record);
-    return record;
-  }
-
-  async update(id, updates) {
-    if (mongoIsReady()) {
-      const team = await Team.findOne(codeQuery(Team, 'teamCode', id));
-      if (!team) return null;
-      const fields = { ...updates };
-      if (fields.status !== undefined && fields.availability === undefined) fields.availability = fields.status;
-      delete fields.status;
-      if (fields.currentIncidentId !== undefined) {
-        const incidentCode = fields.currentIncidentId ? String(fields.currentIncidentId) : null;
-        if (!incidentCode) {
-          fields.assignedIncident = null;
-          fields.currentIncidentCode = null;
-        } else {
-          const incident = await Incident.findOne(codeQuery(Incident, 'incidentCode', incidentCode));
-          if (!incident) {
-            const error = new Error(`Incident with ID '${incidentCode}' not found.`);
-            error.statusCode = 404;
-            error.errorCode = 'INCIDENT_NOT_FOUND';
-            throw error;
-          }
-          fields.assignedIncident = incident._id;
-          fields.currentIncidentCode = incident.incidentCode;
-        }
-        delete fields.currentIncidentId;
-      }
-      team.set(fields);
-      await team.save();
-      return serializeDocument(team);
-    }
-    const key = String(id).toLowerCase();
-    const team = this.teams.find((item) => String(item.id).toLowerCase() === key || String(item.teamCode).toLowerCase() === key);
-    if (!team) return null;
-    Object.assign(team, updates);
-    team.availability = String(team.availability || team.status || 'available').toLowerCase();
-    team.status = team.availability;
-    return team;
-  }
-
-  async delete(id) {
-    if (mongoIsReady()) {
-      const team = await Team.findOneAndDelete(codeQuery(Team, 'teamCode', id));
-      return serializeDocument(team);
-    }
-    const key = String(id).toLowerCase();
-    const team = this.teams.find((item) => String(item.id).toLowerCase() === key || String(item.teamCode).toLowerCase() === key);
-    if (!team) return null;
-    this.teams = this.teams.filter((item) => item !== team);
-    return team;
-  }
+import { query } from '../config/database.js';
+const map=r=>r&&({...r,id:r.team_code,teamCode:r.team_code,teamId:r.team_code,availability:r.availability,status:r.availability,currentIncidentId:r.current_incident_code,location:r.address,createdAt:r.created_at,updatedAt:r.updated_at,members:r.members||[],latitude:r.latitude==null?null:Number(r.latitude),longitude:r.longitude==null?null:Number(r.longitude)});
+async function lookup(id){return query('SELECT t.*,COALESCE(json_agg(json_build_object(\'name\',m.name,\'role\',m.role,\'phone\',m.phone)) FILTER (WHERE m.id IS NOT NULL),\'[]\') members FROM teams t LEFT JOIN team_members m ON m.team_id=t.id WHERE t.team_code=$1 OR t.id::text=$1 GROUP BY t.id LIMIT 1',[String(id)]);}
+class TeamRepository{
+async findAll(){const r=await query('SELECT t.*,COALESCE(json_agg(json_build_object(\'name\',m.name,\'role\',m.role,\'phone\',m.phone)) FILTER (WHERE m.id IS NOT NULL),\'[]\') members FROM teams t LEFT JOIN team_members m ON m.team_id=t.id GROUP BY t.id ORDER BY t.name');return r.rows.map(map);}
+async findById(id){const r=await lookup(id);return map(r.rows[0]);}
+async create(x){const coords=x.coordinates||{};const lat=x.latitude??coords.latitude??null,lng=x.longitude??coords.longitude??null;const r=await query(`INSERT INTO teams(team_code,name,type,address,latitude,longitude,location,availability,current_incident_code,contact) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $5::float8 IS NULL OR $6::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6,$5),4326)::geography END,$7,$8,$9) RETURNING team_code`,[x.teamCode||x.id||`TEAM-${Date.now()}`,x.name,x.type,x.location||x.address||'',lat,lng,x.availability||x.status||'available',x.currentIncidentId||null,x.contact||'']);for(const m of (x.members||[]))await query('INSERT INTO team_members(team_id,name,role,phone) SELECT id,$2,$3,$4 FROM teams WHERE team_code=$1',[r.rows[0].team_code,m.name,m.role||'Field Specialist',m.phone||'']);return this.findById(r.rows[0].team_code);}
+async update(id,x){const old=await this.findById(id);if(!old)return null;const keys={name:'name',type:'type',availability:'availability',contact:'contact',address:'address'};const s=[],v=[];for(const [k,c] of Object.entries(keys)){const val=k==='address'?(x.address??x.location):x[k];if(val!==undefined){v.push(val);s.push(`${c}=$${v.length}`);}}if(x.status!==undefined&&x.availability===undefined){v.push(x.status);s.push(`availability=$${v.length}`);}if(x.currentIncidentId!==undefined){const r=x.currentIncidentId?await query('SELECT incident_code FROM incidents WHERE incident_code=$1 OR id::text=$1',[String(x.currentIncidentId)]):null;if(x.currentIncidentId&&!r.rows[0]){const e=new Error('Incident not found.');e.statusCode=404;throw e;}v.push(r?.rows[0]?.incident_code||null);s.push(`current_incident_code=$${v.length}`,`current_incident_id=CASE WHEN $${v.length}::text IS NULL THEN NULL ELSE (SELECT id FROM incidents WHERE incident_code=$${v.length}) END`);}if(x.latitude!==undefined||x.longitude!==undefined){v.push(x.latitude??old.latitude,x.longitude??old.longitude);s.push(`latitude=$${v.length-1}`,`longitude=$${v.length}`,`location=ST_SetSRID(ST_MakePoint($${v.length},$${v.length-1}),4326)::geography`);}if(s.length){v.push(old.teamCode);await query(`UPDATE teams SET ${s.join(',')},updated_at=now() WHERE team_code=$${v.length}`,v);}return this.findById(old.teamCode);}
+async delete(id){const r=await query('DELETE FROM teams WHERE team_code=$1 OR id::text=$1 RETURNING team_code',[String(id)]);return r.rows[0]?{id:r.rows[0].team_code,teamCode:r.rows[0].team_code}:null;}
+async findNearby({latitude,longitude,radiusMeters=50000,limit=100}={}){const r=await query(`SELECT t.*,ST_Distance(location,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) distance_meters FROM teams t WHERE location IS NOT NULL AND ST_DWithin(location,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography,$3) ORDER BY location <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT $4`,[longitude,latitude,radiusMeters,limit]);return r.rows.map(x=>({...map(x),distanceMeters:Number(x.distance_meters)}));}
 }
-
-export const teamRepository = new TeamRepository();
-export default teamRepository;
+export const teamRepository=new TeamRepository();export default teamRepository;

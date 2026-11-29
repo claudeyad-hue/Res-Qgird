@@ -1,73 +1,73 @@
-import mongoose from 'mongoose';
+import pg from 'pg';
 import env from './env.js';
 
-let isConnected = false;
+const { Pool } = pg;
+let pool;
 
-// Helper to mask credentials in connection URI for safe logging
-function maskMongoUri(uri) {
-  if (!uri) return 'undefined';
-  return uri.replace(/\/\/[^:]+:[^@]+@/, '//***:***@');
+export function getPool() {
+  if (!env.DATABASE_URL) {
+    const error = new Error('DATABASE_URL is required to connect to PostgreSQL.');
+    error.statusCode = 503;
+    error.errorCode = 'DATABASE_NOT_CONFIGURED';
+    throw error;
+  }
+  if (!pool) {
+    pool = new Pool({
+      connectionString: env.DATABASE_URL,
+      max: env.DB_POOL_MAX,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+      ssl: env.DB_SSL ? { rejectUnauthorized: env.DB_SSL_REJECT_UNAUTHORIZED, ca: env.DB_SSL_CA } : undefined,
+      application_name: 'resqgrid-api',
+    });
+    pool.on('error', (error) => console.error('[Database] Idle PostgreSQL client error:', error.message));
+  }
+  return pool;
 }
 
-export async function connectDatabase(uri = env.MONGODB_URI) {
-  if (!uri || uri === 'none' || uri === 'in-memory') {
-    if (env.isProduction) {
-      throw new Error('MongoDB is required in production; in-memory mode is development-only.');
-    }
-    isConnected = false;
-    console.log('[Database] Operating with In-Memory / Static Repositories (no MongoDB required).');
-    return null;
-  }
+export async function query(text, params) {
+  return getPool().query(text, params);
+}
 
-  if (isConnected && mongoose.connection.readyState === 1) {
-    return mongoose.connection;
-  }
-
-  const safeUri = maskMongoUri(uri);
-
-  mongoose.connection.on('connected', () => {
-    isConnected = true;
-    console.log(`[Database] MongoDB successfully connected to ${safeUri}`);
-  });
-
-  mongoose.connection.on('error', (err) => {
-    isConnected = false;
-    console.error(`[Database] MongoDB connection error: ${err.message}`);
-  });
-
-  mongoose.connection.on('disconnected', () => {
-    isConnected = false;
-    console.warn('[Database] MongoDB connection lost/disconnected');
-  });
-
+export async function connectDatabase() {
+  const client = await getPool().connect();
   try {
-    const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2000,
-    });
-    isConnected = true;
-    return conn;
-  } catch (err) {
-    isConnected = false;
-    if (env.isProduction) throw err;
-    console.warn(`[Database] MongoDB not active (${safeUri}): ${err.message}. Defaulting to in-memory store.`);
-    return null;
+    await client.query('SELECT 1');
+    return client;
+  } finally {
+    client.release();
   }
 }
 
 export async function disconnectDatabase() {
-  if (mongoose.connection.readyState !== 0) {
-    await mongoose.disconnect();
-    isConnected = false;
-    console.log('[Database] MongoDB disconnected cleanly');
+  if (pool) {
+    await pool.end();
+    pool = undefined;
   }
 }
 
-export function isDatabaseConnected() {
-  return mongoose.connection.readyState === 1;
+export async function isDatabaseConnected() {
+  try {
+    await query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export default {
-  connectDatabase,
-  disconnectDatabase,
-  isDatabaseConnected,
-};
+export async function withTransaction(work) {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const value = await work(client);
+    await client.query('COMMIT');
+    return value;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export default { getPool, query, connectDatabase, disconnectDatabase, isDatabaseConnected, withTransaction };

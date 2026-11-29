@@ -72,7 +72,7 @@ class IncidentService {
     return incidentRepository.create(incidentData);
   }
 
-  async updateIncident(id, payload) {
+  async updateIncident(id, payload, user) {
     const existing = await this.getIncidentById(id);
 
     const updateFields = {};
@@ -104,10 +104,10 @@ class IncidentService {
     if (payload.team !== undefined) updateFields.team = payload.team;
     if (payload.assignedTeamId !== undefined) updateFields.assignedTeamId = payload.assignedTeamId;
 
-    return incidentRepository.update(id, updateFields);
+    return incidentRepository.update(id, updateFields, user);
   }
 
-  async updateIncidentStatus(id, newStatus) {
+  async updateIncidentStatus(id, newStatus, user) {
     if (!newStatus) {
       const err = new Error('Status field is required.');
       err.statusCode = 400;
@@ -115,7 +115,7 @@ class IncidentService {
       throw err;
     }
 
-    return this.updateIncident(id, { status: newStatus });
+    return this.updateIncident(id, { status: newStatus }, user);
   }
 
   async deleteIncident(id) {

@@ -13,15 +13,15 @@ This file summarizes the active repository architecture. For setup details, use 
 
 - Login and current-user checks call the backend. The browser no longer creates a user or token when the API is unavailable.
 - Public registration grants the `viewer` role only.
-- Operational incidents, teams, hospitals, and resources use MongoDB when connected. Local no-database development uses in-memory demo records that reset on restart.
-- MongoDB is required in production. Health reports not-ready and APIs return `503` during a database outage rather than switching to demo records. The optional development seed script clears collections before inserting test fixtures.
+- PostgreSQL is the backend's only operational database. PostGIS stores and indexes geographic locations; the API has no in-memory fallback.
+- Production requires `DATABASE_URL`. Health reports not-ready when PostgreSQL is unavailable. Existing MongoDB data is left untouched and is not copied automatically.
 - Disaster zones and the hospital transfer-request confirmation remain local UI/demo behavior. There is no `/api/zones` or transfer-request API.
 
 ## Environment variables
 
-Backend variables are loaded from `backend/.env` first and the repository-root `.env` second. Production needs `NODE_ENV`, `MONGODB_URI`, `JWT_SECRET`, and the frontend origin in `FRONTEND_URL`. Rate limits and token expiry have defaults. Optional routing keys are server-side only unless explicitly named `VITE_*` for browser use.
+Backend variables are loaded from `backend/.env` first and the repository-root `.env` second. Production needs `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, and the frontend origin in `FRONTEND_URL`. `DB_POOL_MAX`, `DB_SSL`, rate limits, and token expiry have defaults. Optional routing keys are server-side only unless explicitly named `VITE_*` for browser use.
 
-The root `.env.example` lists the variable names and local defaults. Never expose server credentials in frontend `VITE_*` variables.
+The root `.env.example` lists the variable names. Never expose server credentials in frontend `VITE_*` variables.
 
 ## Deployment
 

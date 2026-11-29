@@ -8,9 +8,9 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node scripts/testGeospatial.js && node backend/scripts/testApi.js",
+    "test": "node scripts/testGeospatial.js && npm test --prefix backend",
     "test:geo": "node scripts/testGeospatial.js",
-    "test:api": "node backend/scripts/testApi.js",
+    "test:api": "npm test --prefix backend",
     "server": "npm start --prefix backend",
     "server:dev": "npm run dev --prefix backend",
     "server:test": "npm test --prefix backend"

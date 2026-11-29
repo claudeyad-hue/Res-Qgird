@@ -1,12 +1,14 @@
 {
   "name": "resquard-backend",
   "version": "1.0.0",
-  "description": "Unified Disaster Management Console - Stable Node.js + Express + MongoDB Backend",
+  "description": "ResQGrid Express API with PostgreSQL and PostGIS",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "db:migrate": "node scripts/migrate.js",
+    "db:check": "node scripts/databaseStatus.js",
     "hospitals:sync": "node scripts/syncOfficialHospitals.js",
     "ambulances:sync": "node scripts/syncOfficialAmbulances.js",
     "test": "node scripts/runTests.js"
@@ -19,10 +21,9 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^10.1.3",
     "nodemon": "^3.1.9",
     "supertest": "^7.0.0"
   },
@@ -30,7 +31,7 @@
     "disaster-management",
     "emergency-response",
     "express",
-    "mongodb",
+    "postgresql",
     "rest-api"
   ],
   "author": "Unified Disaster Management Team",

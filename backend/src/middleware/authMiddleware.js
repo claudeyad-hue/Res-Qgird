@@ -48,11 +48,9 @@ export async function protect(req, res, next) {
         errorCode: 'TOKEN_EXPIRED',
       });
     }
-    return errorResponse(res, {
-      statusCode: 401,
-      message: 'Invalid authentication token.',
-      errorCode: 'INVALID_TOKEN',
-    });
+    if (err.statusCode === 404 || err.errorCode === 'USER_NOT_FOUND') return errorResponse(res, { statusCode: 401, message: 'The user associated with this token no longer exists.', errorCode: 'UNAUTHORIZED_USER_NOT_FOUND' });
+    if (err.code && !['JsonWebTokenError','TokenExpiredError','NotBeforeError'].includes(err.name)) return next(err);
+    return errorResponse(res, { statusCode: 401, message: 'Invalid authentication token.', errorCode: 'INVALID_TOKEN' });
   }
 }
 

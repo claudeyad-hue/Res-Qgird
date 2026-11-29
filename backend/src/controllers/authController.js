@@ -1,7 +1,5 @@
 import authService from '../services/authService.js';
 import { successResponse } from '../utils/apiResponse.js';
-import User from '../models/User.js';
-import hospitalService from '../services/hospitalService.js';
 
 export async function register(req, res, next) {
   try {
@@ -52,18 +50,8 @@ export async function assignHospitalFacilities(req, res, next) {
       error.errorCode = 'INVALID_HOSPITAL_ASSIGNMENT';
       throw error;
     }
-    const account = await User.findById(req.params.userId);
-    if (!account) {
-      const error = new Error('User account was not found.');
-      error.statusCode = 404;
-      error.errorCode = 'USER_NOT_FOUND';
-      throw error;
-    }
     const uniqueIds = [...new Set(hospitalIds.map((id) => id.trim()).filter(Boolean))];
-    for (const id of uniqueIds) await hospitalService.getHospitalById(id);
-    if (account.role !== 'admin') account.role = uniqueIds.length ? 'hospital_admin' : 'viewer';
-    account.hospitalIds = uniqueIds;
-    await account.save();
+    const account = await authService.assignHospitalFacilities(req.params.userId, uniqueIds);
     return successResponse(res, { statusCode: 200, message: 'Hospital administrator assignment updated.', data: account });
   } catch (error) {
     next(error);

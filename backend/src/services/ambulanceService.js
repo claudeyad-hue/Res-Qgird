@@ -1,5 +1,5 @@
 import ambulanceRepository from '../repositories/ambulanceRepository.js';
-import { AMBULANCE_CATEGORIES, AMBULANCE_VERIFICATION } from '../models/Ambulance.js';
+import { AMBULANCE_CATEGORIES, AMBULANCE_VERIFICATION } from '../constants/ambulanceConstants.js';
 
 const fields = ['recordCode', 'name', 'providerName', 'ownership', 'category', 'serviceType', 'contactNumber', 'alternateContact', 'address', 'city', 'district', 'state', 'location', 'vehicleType', 'facilities', 'operatingHours', 'availabilityStatus', 'verificationStatus', 'sourceUrl', 'sourcePublishedAt', 'lastVerifiedAt', 'scope', 'publishedFleetCount'];
 function httpError(statusCode, errorCode, message) { const error = new Error(message); error.statusCode = statusCode; error.errorCode = errorCode; return error; }

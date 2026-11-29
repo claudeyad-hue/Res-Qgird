@@ -31,11 +31,11 @@ Responses use the existing `{ success, message, data, pagination }` envelope. Wr
 
 ## Data model and verification
 
-`Ambulance` records use a unique `recordCode` and normalized provider/name identity key, provider and service fields, an `ownership` enum (`government`, `private`, `unknown`), an enum `category` (`government-108`, `government-102`, `als`, `bls`, `private`, `hospital-based`), contact and location fields, availability, source URL, source publication date, last source review date, and verification status (`official-source`, `provider-confirmed`, `directory-listed`, `unverified`). Locations are GeoJSON `Point`s in `[longitude, latitude]` order with a `2dsphere` index. Category/service indexes support filters.
+Ambulance records use a unique `recordCode` and normalized provider/name identity key, provider and service fields, ownership/category, contact and location fields, availability, source URL, publication/review dates, and verification status. Locations are stored as PostGIS `geography(Point,4326)` and have a GiST index. Category/service indexes support filters.
 
 `scope: district-service` records cannot contain coordinates. The optional `publishedFleetCount` is explicitly aggregate and must never be interpreted as mapped vehicles. Availability defaults to `unknown`; GPS, dispatch, and live availability feeds are not connected. `official-source` means the record is supported by a named official publication; it does not confirm present-day operational availability.
 
-To upsert the curated official records into MongoDB, configure `MONGODB_URI` and run `npm run ambulances:sync` from `backend/`. The upsert is idempotent and only changes records matching the curated record codes. Local in-memory development initializes these sourced records directly; it does not persist across restarts.
+To preview the curated official records, run `npm run ambulances:sync --prefix backend`. After migrating the PostgreSQL schema and reviewing the source records, run `npm run ambulances:sync --prefix backend -- --apply`. This idempotently upserts the curated record codes. Hospital directory imports use the same dry-run-first approach with `npm run hospitals:sync --prefix backend` and `npm run hospitals:sync --prefix backend -- --apply`.
 
 Admin-created records should cite a direct source URL. Review contact, classification, and location against that source before setting `provider-confirmed`; retain `directory-listed` when a listing is not independently verified. Recheck source publication dates and availability before any operational use. Do not enter guessed data.
 

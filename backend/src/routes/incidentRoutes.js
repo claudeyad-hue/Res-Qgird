@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import {
   getIncidents,
+  getNearbyIncidents,
   getIncidentById,
+  getIncidentHistory,
   createIncident,
   updateIncident,
   updateIncidentStatus,
@@ -32,6 +34,8 @@ function requireIncidentAuth(req, res, next) {
 }
 
 router.get('/', getIncidents);
+router.get('/nearby', getNearbyIncidents);
+router.get('/:id/history', protect, authorize('admin','operator','responder'), getIncidentHistory);
 router.get('/:id', getIncidentById);
 router.post('/', requireIncidentAuth, createIncident);
 router.put('/:id', requireIncidentAuth, updateIncident);

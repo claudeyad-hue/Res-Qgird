@@ -30,6 +30,7 @@ export async function getNearestHospital(req, res, next) {
     next(err);
   }
 }
+export async function getNearbyHospitals(req,res,next){try{return successResponse(res,{message:'Nearby hospitals fetched.',data:await hospitalService.findNearbyHospitals(req.query)});}catch(e){next(e);}}
 
 export async function getHospitalById(req, res, next) {
   try {

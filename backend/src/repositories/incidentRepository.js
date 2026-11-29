@@ -1,161 +1,43 @@
-// Incident Repository
-// In-memory data repository with clean interface compatible with future MongoDB integration.
-import Incident from '../models/Incident.js';
-import { codeQuery, matchesText, mongoIsReady, paginate, serializeDocument } from './mongoRepositoryUtils.js';
+import { query, withTransaction } from '../config/database.js';
 
-function toMongoIncident(payload = {}) {
-  const fields = { ...payload };
-  if (fields.id !== undefined && fields.incidentCode === undefined) fields.incidentCode = fields.id;
-  if (fields.address !== undefined && fields.location === undefined) fields.location = fields.address;
-  if (fields.desc !== undefined && fields.description === undefined) fields.description = fields.desc;
-  if (fields.team !== undefined && fields.assignedTeamName === undefined) fields.assignedTeamName = fields.team;
-  if (fields.severity !== undefined) fields.severity = String(fields.severity).toLowerCase();
-  if (fields.status !== undefined) fields.status = String(fields.status).toLowerCase();
-  delete fields.id;
-  delete fields.address;
-  delete fields.desc;
-  delete fields.team;
-  delete fields.assignedTeamId;
-  delete fields.time;
-  delete fields.reportedAt;
-  delete fields.updatedAt;
-  return fields;
-}
+const map = (r) => r && ({ ...r, id: r.incident_code, incidentCode: r.incident_code, address: r.address, location: r.address, desc: r.description, team: r.assigned_team_name, assignedTeamId: r.assigned_team_id, affectedPeople: r.affected_people, createdAt: r.created_at, updatedAt: r.updated_at, reportedAt: r.created_at });
+const byId = (id) => query('SELECT * FROM incidents WHERE incident_code=$1 OR id::text=$1 LIMIT 1', [String(id)]);
 
 class IncidentRepository {
-  constructor() {
-    this.incidents = [];
+  async findAll({ status, severity, type, search, page = 1, limit = 50 } = {}) {
+    const p = Math.max(1, Number(page) || 1), l = Math.min(200, Math.max(1, Number(limit) || 50));
+    const values = []; const where = [];
+    for (const [column, value] of [['status', status], ['severity', severity], ['type', type]]) if (value) { values.push(String(value).trim().toLowerCase()); where.push(`${column}=$${values.length}`); }
+    if (search) { values.push(`%${String(search).trim()}%`); where.push(`(incident_code ILIKE $${values.length} OR title ILIKE $${values.length} OR type ILIKE $${values.length} OR address ILIKE $${values.length})`); }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const [count, rows] = await Promise.all([query(`SELECT count(*)::int AS total FROM incidents ${clause}`, values), query(`SELECT * FROM incidents ${clause} ORDER BY created_at DESC LIMIT $${values.length+1} OFFSET $${values.length+2}`, [...values,l,(p-1)*l])]);
+    return { data: rows.rows.map(map), total: count.rows[0].total, page: p, limit: l };
   }
-
-  async findAll(query = {}) {
-    const { status, severity, type, search, page = 1, limit = 50 } = query;
-    if (mongoIsReady()) {
-      const records = (await Incident.find({}).sort({ createdAt: -1 })).map(serializeDocument);
-      const filtered = records.filter((inc) =>
-        (!status || String(inc.status || '').toLowerCase() === String(status).toLowerCase().trim()) &&
-        (!severity || String(inc.severity || '').toLowerCase() === String(severity).toLowerCase().trim()) &&
-        (!type || String(inc.type || '').toLowerCase() === String(type).toLowerCase().trim()) &&
-        matchesText(inc, ['id', 'title', 'type', 'address', 'location'], search)
-      );
-      return paginate(filtered, page, limit);
-    }
-    let results = [...this.incidents];
-
-    if (status) {
-      const s = status.toLowerCase().trim();
-      results = results.filter((inc) => String(inc.status || '').toLowerCase() === s);
-    }
-
-    if (severity) {
-      const sev = severity.toLowerCase().trim();
-      results = results.filter((inc) => String(inc.severity || '').toLowerCase() === sev);
-    }
-
-    if (type) {
-      const t = type.toLowerCase().trim();
-      results = results.filter((inc) => String(inc.type || '').toLowerCase() === t);
-    }
-
-    if (search && search.trim()) {
-      const q = search.toLowerCase().trim();
-      results = results.filter((inc) => {
-        const text = `${inc.id || ''} ${inc.title || ''} ${inc.type || ''} ${inc.address || inc.location || ''}`.toLowerCase();
-        return text.includes(q);
-      });
-    }
-
-    const total = results.length;
-    const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, parseInt(limit, 10) || 50);
-    const start = (pageNum - 1) * limitNum;
-    const paginated = results.slice(start, start + limitNum);
-
-    return {
-      data: paginated,
-      total,
-      page: pageNum,
-      limit: limitNum,
-    };
+  async findById(id) { const r=await byId(id); return map(r.rows[0]); }
+  async create(x) {
+    const code=x.id||x.incidentCode||`INC-${Date.now()}`;
+    return withTransaction(async c=>{
+      const r=await c.query(`INSERT INTO incidents(incident_code,title,description,type,severity,status,address,latitude,longitude,location,reported_by,assigned_team_id,assigned_team_name,affected_people,priority)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($8,$9),4326)::geography,$10,(SELECT id FROM teams WHERE team_code=NULLIF($11,'') OR id::text=NULLIF($11,'') LIMIT 1),$12,$13,$14) RETURNING *`,[code,x.title,x.description||x.desc||'',x.type,x.severity||'medium',x.status||'reported',x.address||x.location||'',Number(x.longitude),Number(x.latitude),x.reportedBy||'Public / Field Report',x.assignedTeamId||'',x.team||null,Number(x.affectedPeople)||0,Number(x.priority)||3]);
+      await c.query('INSERT INTO incident_updates(incident_id,message,updated_by) VALUES($1,$2,NULLIF($3,\'\')::uuid)',[r.rows[0].id,'Incident reported',x.reportedById||'']); return map(r.rows[0]);
+    });
   }
-
-  async findById(id) {
-    if (!id) return null;
-    if (mongoIsReady()) return serializeDocument(await Incident.findOne(codeQuery(Incident, 'incidentCode', id)));
-    const strId = String(id).trim().toLowerCase();
-    return this.incidents.find((inc) => String(inc.id).toLowerCase() === strId) || null;
+  async update(id,x,user) {
+    const existing=await this.findById(id); if(!existing)return null;
+    const fields={title:'title',description:'description',type:'type',severity:'severity',status:'status',address:'address',latitude:'latitude',longitude:'longitude',reportedBy:'reported_by',assignedTeamName:'assigned_team_name',affectedPeople:'affected_people',priority:'priority'};
+    const sets=[];const values=[];
+    for(const [key,col] of Object.entries(fields))if(x[key]!==undefined){values.push(x[key]);sets.push(`${col}=$${values.length}`);}
+    if(x.location!==undefined&&x.address===undefined){values.push(x.location);sets.push(`address=$${values.length}`);}
+    if(x.assignedTeamId!==undefined){values.push(x.assignedTeamId);sets.push(`assigned_team_id=(SELECT id FROM teams WHERE team_code=NULLIF($${values.length},'') OR id::text=NULLIF($${values.length},'') LIMIT 1)`);}
+    if(x.latitude!==undefined||x.longitude!==undefined){const lat=x.latitude??existing.latitude, lng=x.longitude??existing.longitude; values.push(lng,lat);sets.push(`location=ST_SetSRID(ST_MakePoint($${values.length-1},$${values.length}),4326)::geography`);}
+    if(!sets.length)return existing;
+    values.push(existing.id); const r=await query(`UPDATE incidents SET ${sets.join(',')},updated_at=now() WHERE id=$${values.length} RETURNING *`,values);
+    const message=x.status!==undefined?`Status changed to ${x.status}`:'Incident details updated';
+    await query('INSERT INTO incident_updates(incident_id,message,updated_by) VALUES($1,$2,NULLIF($3,\'\')::uuid)',[existing.id,message,user?.id||'']);
+    return map(r.rows[0]);
   }
-
-  async create(payload) {
-    if (mongoIsReady()) {
-      const incidentCode = payload.id || payload.incidentCode || `INC-${Date.now()}`;
-      return serializeDocument(await Incident.create(toMongoIncident({ ...payload, incidentCode })));
-    }
-    const maxNum = this.incidents.reduce((max, i) => {
-      const num = parseInt(String(i.id).replace('INC-', ''), 10);
-      return Number.isFinite(num) ? Math.max(max, num) : max;
-    }, 1000);
-
-    const now = new Date().toISOString();
-    const newRecord = {
-      id: payload.id || `INC-${maxNum + 1}`,
-      type: payload.type || 'Other',
-      title: payload.title || `${payload.type || 'Disaster'} Incident`,
-      description: payload.description || payload.desc || 'No description provided.',
-      latitude: parseFloat(payload.latitude),
-      longitude: parseFloat(payload.longitude),
-      severity: payload.severity || 'Medium',
-      status: payload.status || 'Reported',
-      reportedAt: payload.reportedAt || now,
-      updatedAt: now,
-      address: payload.address || payload.location || 'Ghaziabad, UP',
-      location: payload.location || payload.address || 'Ghaziabad, UP',
-      reportedBy: payload.reportedBy || 'Public / Field Report',
-      assignedTeamId: payload.assignedTeamId || null,
-      team: payload.team || null,
-      affectedPeople: parseInt(payload.affectedPeople || payload.affected, 10) || 0,
-      priority: payload.priority || (payload.severity === 'Critical' ? 1 : 2),
-      time: 'Just now',
-    };
-
-    this.incidents.unshift(newRecord);
-    return newRecord;
-  }
-
-  async update(id, updates) {
-    if (mongoIsReady()) {
-      const record = await Incident.findOne(codeQuery(Incident, 'incidentCode', id));
-      if (!record) return null;
-      record.set(toMongoIncident(updates));
-      await record.save();
-      return serializeDocument(record);
-    }
-    const index = this.incidents.findIndex((inc) => String(inc.id).toLowerCase() === String(id).toLowerCase());
-    if (index === -1) return null;
-
-    const existing = this.incidents[index];
-    const updated = {
-      ...existing,
-      ...updates,
-      id: existing.id, // prevent ID change
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.incidents[index] = updated;
-    return updated;
-  }
-
-  async delete(id) {
-    if (mongoIsReady()) return Boolean(await Incident.findOneAndDelete(codeQuery(Incident, 'incidentCode', id)));
-    const index = this.incidents.findIndex((inc) => String(inc.id).toLowerCase() === String(id).toLowerCase());
-    if (index === -1) return false;
-    this.incidents.splice(index, 1);
-    return true;
-  }
-
-  reset() {
-    this.incidents = [];
-  }
+  async delete(id) { const r=await byId(id);if(!r.rows[0])return false;return Boolean((await query('DELETE FROM incidents WHERE id=$1',[r.rows[0].id])).rowCount); }
+  async nearby({latitude,longitude,radiusMeters=50000,limit=100}={}) { const r=await query(`SELECT *,ST_Distance(location,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) AS distance_meters FROM incidents WHERE ST_DWithin(location,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography,$3) ORDER BY location <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT $4`,[longitude,latitude,radiusMeters,limit]);return r.rows.map(row=>({...map(row),distanceMeters:Number(row.distance_meters)})); }
+  async history(id) { const r=await byId(id); if(!r.rows[0])return null; const u=await query('SELECT * FROM incident_updates WHERE incident_id=$1 ORDER BY created_at DESC',[r.rows[0].id]);return u.rows; }
 }
-
-export const incidentRepository = new IncidentRepository();
-export default incidentRepository;
+export const incidentRepository=new IncidentRepository(); export default incidentRepository;

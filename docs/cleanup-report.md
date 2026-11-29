@@ -1,5 +1,7 @@
 # ResQGrid Cleanup & Audit Report
 
+> Historical audit snapshot. Its MongoDB and legacy-backend notes describe the earlier implementation; the active database is now PostgreSQL/PostGIS as documented in `backend/README.md`.
+
 ## Phase 2 & Phase 3 Audit & Actions
 
 ### 1. Deleted Obsolete Deployment & Temporary Files

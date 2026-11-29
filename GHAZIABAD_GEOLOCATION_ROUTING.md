@@ -132,7 +132,7 @@ In `backend/src/services/incidentService.js` and `backend/src/utils/geoUtils.js`
     }
   }
   ```
-- **Zero MongoDB additions or database schema migrations introduced**, satisfying non-negotiable Rule 4.
+- This earlier routing note described the MongoDB-era implementation. The current active backend uses PostgreSQL/PostGIS; see `backend/db/migrations/` and `backend/README.md` for its schema and query behavior.
 
 ---
 

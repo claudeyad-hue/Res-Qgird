@@ -1,105 +1,27 @@
-# Deployment Configuration (Phase 4)
+# Deployment setup
 
-This document describes the modern deployment architecture established in Phase 4 for ResQGrid.
+## Architecture
 
----
-
-## Architecture Overview
-
-```
-               ┌────────────────────────────────────────────────────────┐
-               │                     User Browser                       │
-               └───────────────────▲─────────────────▲──────────────────┘
-                                   │                 │
-                      Static Assets & SPA      API Requests (Bearer JWT)
-                                   │                 │
-               ┌───────────────────┴───────┐   ┌─────┴──────────────────┐
-               │      Vercel Frontend      │   │     Railway Backend    │
-               │        (Vite React)       │   │    (Express Node.js)   │
-               │                           │   │                        │
-               │ • Config: vercel.json     │   │ • Config: railway.json │
-               │ • Build: npm run build    │   │ • Nixpacks / Procfile  │
-               │ • Dist: dist/             │   │ • Health: /api/v1/health
-               └───────────────────────────┘   └───────────┬────────────┘
-                                                           │
-                                                   MongoDB Connection
-                                                           │
-                                               ┌───────────▼────────────┐
-                                               │      MongoDB Atlas     │
-                                               │  (Operational Records) │
-                                               └────────────────────────┘
+```text
+Browser → Vercel (React/Vite) → Railway (Express API) → Railway PostgreSQL + PostGIS
 ```
 
----
+The frontend sends API requests to `/api`; the backend retains both `/api` and `/api/v1` aliases. The database connection string stays in the backend environment and is never exposed through Vite.
 
-## 1. Frontend: Vercel
+## Vercel frontend
 
-The frontend is a Vite + React 19 Single Page Application located in the repository root.
+- Root directory: repository root
+- Build: `npm run build`
+- Output: `dist`
+- Environment: `VITE_API_BASE_URL=https://<backend-domain>`
 
-### Configuration File: `vercel.json`
-- **Framework:** `vite`
-- **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-- **Rewrites:** Routes all non-asset requests (`/(.*)`) to `/index.html` to support client-side React Router navigation (`/map`, `/hospitals`, `/ambulances`, `/incidents`, `/resources`, etc.).
-- **Security Headers:**
-  - `X-Content-Type-Options: nosniff`
-  - `X-Frame-Options: DENY`
-  - `X-XSS-Protection: 1; mode=block`
-  - `Referrer-Policy: strict-origin-when-cross-origin`
-- **Cache-Control:** Immutable 1-year caching for hashed static assets under `/assets/`.
+## Railway backend and database
 
-### Vercel Environment Variables
-| Variable | Description | Example |
-|---|---|---|
-| `VITE_API_BASE_URL` | Public origin of the deployed Railway backend | `https://resquard-api.up.railway.app` |
+1. Deploy the Express API from `backend/` using `backend/railway.json`.
+2. Provide a PostgreSQL service whose server image includes PostGIS. Railway documents PostGIS availability through extension-capable templates; the default PostgreSQL offering may not include it. Check Railway's current [PostgreSQL guide](https://docs.railway.com/databases/postgresql) and [extension guidance](https://docs.railway.com/databases/database-view) for the chosen service.
+3. Set backend variables: `NODE_ENV=production`, `DATABASE_URL` (use Railway's private service reference where available), `JWT_SECRET`, and `FRONTEND_URL`. Optional: `DB_POOL_MAX` (default 10), `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=true`, `JWT_EXPIRES_IN`, and `ORS_API_KEY`.
+4. Run `npm run db:migrate --prefix backend` once after confirming PostGIS is installed. The migration creates the extension, tables, foreign keys, geography columns, and GiST indexes. The migration role needs extension/table creation permissions; use a restricted application role for runtime if the host supports a separate role.
+5. Verify `/api/v1/health`; it reports `storage: postgresql` only after a successful live connection. Run `npm run db:check --prefix backend` and `npm run server:test` from the repo root after configuration.
+6. Set Vercel's `VITE_API_BASE_URL`, then set Railway `FRONTEND_URL` to the deployed Vercel origin.
 
----
-
-## 2. Backend: Railway
-
-The backend is an Express 4 application located in `backend/`.
-
-### Configuration Files:
-- **`backend/railway.json`**:
-  - `builder`: `NIXPACKS`
-  - `startCommand`: `npm start`
-  - `healthcheckPath`: `/api/v1/health`
-  - `healthcheckTimeout`: 100 seconds
-  - `restartPolicyType`: `ON_FAILURE` (max 10 retries)
-- **`backend/nixpacks.toml`**: Specifies Node.js 20 environment and `npm ci` install.
-- **`backend/Procfile`**: Provides process declaration (`web: npm start`).
-- **`railway.json`**: Root-level fallback configuration for monorepo setups targeting the backend.
-
-### Railway Environment Variables
-| Variable | Required | Description | Example |
-|---|---|---|---|
-| `NODE_ENV` | Yes | Set to production | `production` |
-| `PORT` | Auto | Injected automatically by Railway | (Do not manually hardcode) |
-| `MONGODB_URI` | Yes | MongoDB Atlas connection string | `mongodb+srv://user:pass@cluster.mongodb.net/resquard?retryWrites=true&w=majority` |
-| `JWT_SECRET` | Yes | Cryptographically strong secret key | `super-secret-random-32-chars-key` |
-| `FRONTEND_URL` | Yes | Allowed CORS origin (Vercel frontend) | `https://resquard.vercel.app` (comma-separated for multiple) |
-| `JWT_EXPIRES_IN` | Optional | Expiry duration for JWT tokens | `7d` (default) |
-| `ORS_API_KEY` | Optional | OpenRouteService key (falls back to OSRM) | (optional) |
-
----
-
-## 3. Deployment Steps
-
-### Step 1: Deploy Backend to Railway
-1. Go to [Railway Dashboard](https://railway.com) and create a new project.
-2. Connect your GitHub repository (`Res-Qgird-project`).
-3. Set the **Root Directory** to `/backend` in Service Settings.
-4. Add the required environment variables: `NODE_ENV`, `MONGODB_URI`, `JWT_SECRET`, and `FRONTEND_URL`.
-5. Deploy the service. Verify the deployment by visiting:
-   ```
-   https://<your-railway-domain>/api/v1/health
-   ```
-   The health check should respond with `200 OK` and `"status": "ok"`.
-
-### Step 2: Deploy Frontend to Vercel
-1. Go to [Vercel Dashboard](https://vercel.com) and import the repository.
-2. Leave root directory as `./` (repository root). Vercel will detect Vite.
-3. In **Environment Variables**, set:
-   - `VITE_API_BASE_URL` = `https://<your-railway-domain>`
-4. Deploy the project.
-5. Copy the production Vercel URL and add/update it in Railway's `FRONTEND_URL` environment variable.
+Railway data and services were not changed as part of the code integration. No database service has been created or connected from this workspace. Existing MongoDB data is not copied automatically; export and verify required records before switching live traffic.

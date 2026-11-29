@@ -1,94 +1,14 @@
-import Ambulance from '../models/Ambulance.js';
-import { GHAZIABAD_AMBULANCES } from '../data/ghaziabadAmbulances.js';
-import { codeQuery, matchesText, mongoIsReady, paginate, serializeDocument } from './mongoRepositoryUtils.js';
-
-const asRecord = (doc) => serializeDocument(doc);
-const copySeed = () => GHAZIABAD_AMBULANCES.map((record) => ({ ...record, facilities: [...record.facilities], lastVerifiedAt: new Date(record.lastVerifiedAt) }));
-
-class AmbulanceRepository {
-  constructor() { this.records = copySeed(); }
-
-  async findAll(query = {}) {
-    const { page = 1, limit = 50, category, serviceType, search, area, verificationStatus } = query;
-    const test = (record) => (!category || record.category === category)
-      && (!serviceType || String(record.serviceType).toLowerCase().includes(String(serviceType).toLowerCase()))
-      && (!verificationStatus || record.verificationStatus === verificationStatus)
-      && (!area || [record.address, record.city, record.district, record.state].some((value) => String(value || '').toLowerCase().includes(String(area).toLowerCase())))
-      && matchesText(record, ['name', 'providerName', 'category', 'serviceType', 'address', 'city', 'district', 'contactNumber'], search);
-    if (mongoIsReady()) {
-      const records = (await Ambulance.find({}).sort({ providerName: 1, name: 1 })).map(asRecord);
-      return paginate(records.filter(test), page, limit);
-    }
-    return paginate(this.records.filter(test), page, limit);
-  }
-
-  async findById(id) {
-    if (!id) return null;
-    if (mongoIsReady()) return asRecord(await Ambulance.findOne(codeQuery(Ambulance, 'recordCode', id)));
-    return this.records.find((record) => String(record.id || record.recordCode).toLowerCase() === String(id).toLowerCase()) || null;
-  }
-
-  async create(payload) {
-    if (mongoIsReady()) return asRecord(await Ambulance.create(payload));
-    if (this.records.some((record) => record.recordCode === payload.recordCode || (record.name.toLowerCase() === payload.name.toLowerCase() && record.providerName.toLowerCase() === payload.providerName.toLowerCase()))) {
-      const error = new Error('An ambulance record with this code or provider name already exists.'); error.code = 11000; error.keyValue = { recordCode: payload.recordCode }; throw error;
-    }
-    const record = { ...payload, id: payload.recordCode, createdAt: new Date(), updatedAt: new Date() };
-    this.records.push(record);
-    return record;
-  }
-
-  async update(id, updates) {
-    if (mongoIsReady()) {
-      const doc = await Ambulance.findOne(codeQuery(Ambulance, 'recordCode', id));
-      if (!doc) return null;
-      doc.set(updates);
-      await doc.save();
-      return asRecord(doc);
-    }
-    const index = this.records.findIndex((record) => String(record.id || record.recordCode).toLowerCase() === String(id).toLowerCase());
-    if (index < 0) return null;
-    if (this.records.some((record, candidate) => candidate !== index && (record.recordCode === updates.recordCode || (updates.name && updates.providerName && record.name.toLowerCase() === updates.name.toLowerCase() && record.providerName.toLowerCase() === updates.providerName.toLowerCase())))) {
-      const error = new Error('An ambulance record with this code or provider name already exists.'); error.code = 11000; error.keyValue = { recordCode: updates.recordCode }; throw error;
-    }
-    this.records[index] = { ...this.records[index], ...updates, updatedAt: new Date() };
-    return this.records[index];
-  }
-
-  async delete(id) {
-    if (mongoIsReady()) return Boolean(await Ambulance.findOneAndDelete(codeQuery(Ambulance, 'recordCode', id)));
-    const index = this.records.findIndex((record) => String(record.id || record.recordCode).toLowerCase() === String(id).toLowerCase());
-    if (index < 0) return false;
-    this.records.splice(index, 1);
-    return true;
-  }
-
-  async findNearby(longitude, latitude, maxDistance) {
-    if (mongoIsReady()) {
-      return (await Ambulance.find({ location: { $near: { $geometry: { type: 'Point', coordinates: [longitude, latitude] }, $maxDistance: maxDistance } } }).limit(100)).map(asRecord);
-    }
-    const distance = (record) => {
-      const [lon, lat] = record.location.coordinates;
-      const rad = (d) => d * Math.PI / 180;
-      const a = Math.sin(rad(lat - latitude) / 2) ** 2 + Math.cos(rad(latitude)) * Math.cos(rad(lat)) * Math.sin(rad(lon - longitude) / 2) ** 2;
-      return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    };
-    return this.records.filter((record) => record.location?.coordinates).map((record) => ({ record, distance: distance(record) })).filter((item) => item.distance <= maxDistance).sort((a, b) => a.distance - b.distance).slice(0, 100).map(({ record, distance: distanceMeters }) => ({ ...record, distanceMeters }));
-  }
-
-  async upsertSourceRecords(records) {
-    if (!mongoIsReady()) return records.map((record) => {
-      const index = this.records.findIndex((current) => current.recordCode === record.recordCode);
-      if (index < 0) this.records.push({ ...record, id: record.recordCode, createdAt: new Date(), updatedAt: new Date() });
-      else this.records[index] = { ...this.records[index], ...record, updatedAt: new Date() };
-      return this.records[index];
-    });
-    return Promise.all(records.map((record) => {
-      const sourced = { ...record, identityKey: `${record.providerName.trim().toLowerCase()}|${record.name.trim().toLowerCase()}` };
-      return Ambulance.findOneAndUpdate({ recordCode: record.recordCode }, { $set: sourced }, { upsert: true, new: true, runValidators: true }).then(asRecord);
-    }));
-  }
+import { query } from '../config/database.js';
+const map=r=>r&&({...r,id:r.record_code,recordCode:r.record_code,providerName:r.provider_name,contactNumber:r.contact_number,alternateContact:r.alternate_contact,availabilityStatus:r.availability_status,verificationStatus:r.verification_status,sourceUrl:r.source_url,sourcePublishedAt:r.source_published_at,lastVerifiedAt:r.last_verified_at,publishedFleetCount:r.published_fleet_count,latitude:r.latitude==null?null:Number(r.latitude),longitude:r.longitude==null?null:Number(r.longitude),location:r.longitude==null?null:{type:'Point',coordinates:[Number(r.longitude),Number(r.latitude)]},facilities:r.facilities||[]});
+const select=`SELECT a.*,COALESCE(json_agg(f.facility) FILTER(WHERE f.id IS NOT NULL),'[]') facilities FROM ambulances a LEFT JOIN ambulance_facilities f ON f.ambulance_id=a.id`;
+async function find(id){return query(`${select} WHERE a.record_code=$1 OR a.id::text=$1 GROUP BY a.id LIMIT 1`,[String(id)]);}
+class AmbulanceRepository{
+async findAll({page=1,limit=50,category,verificationStatus,serviceType,area,search}={}){const p=Math.max(1,Number(page)||1),l=Math.min(100,Math.max(1,Number(limit)||50)),v=[],w=[];for(const [k,x]of [['category',category],['verification_status',verificationStatus],['service_type',serviceType]])if(x){v.push(x);w.push(`a.${k} ILIKE $${v.length}`);}if(area){v.push(`%${area}%`);w.push(`(a.address ILIKE $${v.length} OR a.city ILIKE $${v.length} OR a.district ILIKE $${v.length})`);}if(search){v.push(`%${search}%`);w.push(`(a.name ILIKE $${v.length} OR a.provider_name ILIKE $${v.length} OR a.record_code ILIKE $${v.length} OR a.address ILIKE $${v.length})`);}const where=w.length?`WHERE ${w.join(' AND ')}`:'';const [c,r]=await Promise.all([query(`SELECT count(*)::int total FROM ambulances a ${where}`,v),query(`${select} ${where} GROUP BY a.id ORDER BY a.provider_name,a.name LIMIT $${v.length+1} OFFSET $${v.length+2}`,[...v,l,(p-1)*l])]);return {data:r.rows.map(map),total:c.rows[0].total,page:p,limit:l};}
+async findById(id){return map((await find(id)).rows[0]);}
+async create(x){const coords=x.location?.coordinates||[];const lat=x.latitude??coords[1]??null,lng=x.longitude??coords[0]??null;const r=await query(`INSERT INTO ambulances(record_code,identity_key,name,provider_name,ownership,category,service_type,contact_number,alternate_contact,address,city,district,state,latitude,longitude,location,vehicle_type,operating_hours,availability_status,verification_status,source_url,scope,published_fleet_count,source_published_at,last_verified_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CASE WHEN $14::float8 IS NULL OR $15::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($15,$14),4326)::geography END,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,[x.recordCode,x.identityKey||null,x.name,x.providerName,x.ownership||'unknown',x.category,x.serviceType,x.contactNumber||null,x.alternateContact||null,x.address||null,x.city||'Ghaziabad',x.district||'Ghaziabad',x.state||'Uttar Pradesh',lat,lng,x.vehicleType||null,x.operatingHours||null,x.availabilityStatus||'unknown',x.verificationStatus||'unverified',x.sourceUrl,x.scope||'provider-location',x.publishedFleetCount||null,x.sourcePublishedAt||null,x.lastVerifiedAt||null]);for(const f of x.facilities||[])await query('INSERT INTO ambulance_facilities(ambulance_id,facility) VALUES($1,$2)',[r.rows[0].id,f]);return this.findById(x.recordCode);}
+async update(id,x){const old=await this.findById(id);if(!old)return null;const keys={recordCode:'record_code',identityKey:'identity_key',name:'name',providerName:'provider_name',ownership:'ownership',category:'category',serviceType:'service_type',contactNumber:'contact_number',alternateContact:'alternate_contact',address:'address',city:'city',district:'district',state:'state',vehicleType:'vehicle_type',operatingHours:'operating_hours',availabilityStatus:'availability_status',verificationStatus:'verification_status',sourceUrl:'source_url',scope:'scope',publishedFleetCount:'published_fleet_count',sourcePublishedAt:'source_published_at',lastVerifiedAt:'last_verified_at'};const s=[],v=[];for(const[k,c]of Object.entries(keys))if(x[k]!==undefined){v.push(x[k]);s.push(`${c}=$${v.length}`);}const coords=x.location?.coordinates;if(coords||x.latitude!==undefined||x.longitude!==undefined){v.push(x.latitude??coords?.[1]??old.latitude,x.longitude??coords?.[0]??old.longitude);s.push(`latitude=$${v.length-1}`,`longitude=$${v.length}`,`location=CASE WHEN $${v.length-1}::float8 IS NULL OR $${v.length}::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($${v.length},$${v.length-1}),4326)::geography END`);}if(s.length){v.push(old.recordCode);await query(`UPDATE ambulances SET ${s.join(',')},updated_at=now() WHERE record_code=$${v.length}`,v);}if(x.facilities){await query('DELETE FROM ambulance_facilities WHERE ambulance_id=(SELECT id FROM ambulances WHERE record_code=$1)',[old.recordCode]);for(const f of x.facilities)await query('INSERT INTO ambulance_facilities(ambulance_id,facility) SELECT id,$2 FROM ambulances WHERE record_code=$1',[old.recordCode,f]);}return this.findById(x.recordCode||old.recordCode);}
+async delete(id){return Boolean((await query('DELETE FROM ambulances WHERE record_code=$1 OR id::text=$1',[String(id)])).rowCount);}
+async findNearby(longitude,latitude,maxDistance){const r=await query(`SELECT a.*,COALESCE(json_agg(f.facility) FILTER(WHERE f.id IS NOT NULL),'[]') facilities,ST_Distance(a.location,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) distance_meters FROM ambulances a LEFT JOIN ambulance_facilities f ON f.ambulance_id=a.id WHERE a.location IS NOT NULL AND ST_DWithin(a.location,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography,$3) GROUP BY a.id ORDER BY a.location <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT 100`,[longitude,latitude,maxDistance]);return r.rows.map(x=>({...map(x),distanceMeters:Number(x.distance_meters)}));}
+async upsertSourceRecords(records){const out=[];for(const r of records){const prior=await this.findById(r.recordCode);out.push(prior?await this.update(r.recordCode,r):await this.create(r));}return out;}
 }
-
-export const ambulanceRepository = new AmbulanceRepository();
-export default ambulanceRepository;
+export const ambulanceRepository=new AmbulanceRepository();export default ambulanceRepository;

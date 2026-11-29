@@ -1,4 +1,5 @@
 import teamService from '../services/teamService.js';
+import teamRepository from '../repositories/teamRepository.js';
 import { successResponse, paginatedResponse } from '../utils/apiResponse.js';
 
 export async function getTeams(req, res, next) {
@@ -16,6 +17,7 @@ export async function getTeams(req, res, next) {
     next(err);
   }
 }
+export async function getNearbyTeams(req,res,next){try{const latitude=Number(req.query.latitude),longitude=Number(req.query.longitude),radiusKm=Number(req.query.radiusKm??50);if(!Number.isFinite(latitude)||latitude < -90||latitude>90||!Number.isFinite(longitude)||longitude < -180||longitude>180||!Number.isFinite(radiusKm)||radiusKm<=0||radiusKm>100){const e=new Error('Provide valid latitude, longitude and radiusKm (0 to 100).');e.statusCode=400;e.errorCode='INVALID_NEARBY_QUERY';throw e;}return successResponse(res,{message:'Nearby rescue teams fetched.',data:await teamRepository.findNearby({latitude,longitude,radiusMeters:radiusKm*1000})});}catch(e){next(e);}}
 
 export async function getTeamById(req, res, next) {
   try {
