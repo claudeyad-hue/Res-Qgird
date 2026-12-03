@@ -4,6 +4,11 @@ import Header from '../components/layout/Header';
 
 const roleLabels = {
   admin: 'Administrator',
+  government_authority: 'Government authority',
+  police: 'Police',
+  fire_department: 'Fire department',
+  rescue_team: 'Rescue team',
+  volunteer: 'Volunteer',
   operator: 'Operations operator',
   responder: 'Field responder',
   medical: 'Medical operator',
@@ -16,6 +21,9 @@ export default function Profile() {
   const rows = [
     ['Name', user?.name],
     ['Email', user?.email],
+    ['Email verification', user?.emailVerified ? 'Verified' : 'Not verified'],
+    ['Account approval', user?.isApproved ? 'Approved' : 'Awaiting administrator approval'],
+    ['Requested role', user?.requestedRole?.replaceAll('_', ' ') || '—'],
     ['Phone', user?.phone],
     ['Role', roleLabels[user?.role] || user?.role],
     ['Organization', user?.organization],

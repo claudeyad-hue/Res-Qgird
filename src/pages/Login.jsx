@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 export default function Login() {
@@ -50,6 +50,7 @@ export default function Login() {
           </button>
         </form>
         <p className="auth-footnote">Access is managed by your organization. Contact an administrator if your account is not active.</p>
+        <nav className="auth-links" aria-label="Account help"><Link to="/register">Request an account</Link><Link to="/forgot-password">Forgot password?</Link><Link to="/resend-verification">Resend verification email</Link></nav>
       </section>
     </main>
   );

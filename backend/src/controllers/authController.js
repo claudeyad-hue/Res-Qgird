@@ -3,21 +3,47 @@ import { successResponse } from '../utils/apiResponse.js';
 
 export async function register(req, res, next) {
   try {
-    const { name, email, password, role, phone, organization } = req.body;
+    const { name, email, password, role, phone, organization } = req.body || {};
     const result = await authService.registerUser({ name, email, password, role, phone, organization });
-    return successResponse(res, {
-      statusCode: 201,
-      message: 'User registered successfully',
-      data: result,
-    });
+    return successResponse(res, { statusCode: 201, message: 'Registration created. Check your email to verify it; administrator approval is required before access.', data: result });
   } catch (err) {
     next(err);
   }
 }
 
+export async function verifyEmail(req, res, next) {
+  try { return successResponse(res, { message: 'Email address verified.', data: await authService.verifyEmail(req.body?.token) }); }
+  catch (err) { return next(err); }
+}
+
+export async function resendVerification(req, res, next) {
+  try { return successResponse(res, { message: 'If this account needs verification, a verification email has been sent.', data: await authService.resendVerification(req.body?.email) }); }
+  catch (err) { return next(err); }
+}
+
+export async function requestPasswordReset(req, res, next) {
+  try { return successResponse(res, { message: 'If an active account exists for this address, a password reset email has been sent.', data: await authService.requestPasswordReset(req.body?.email) }); }
+  catch (err) { return next(err); }
+}
+
+export async function resetPassword(req, res, next) {
+  try { return successResponse(res, { message: 'Password updated successfully.', data: await authService.resetPassword(req.body?.token, req.body?.password) }); }
+  catch (err) { return next(err); }
+}
+
+export async function listPendingUsers(req, res, next) {
+  try { return successResponse(res, { data: await authService.listPendingUsers() }); }
+  catch (err) { return next(err); }
+}
+
+export async function reviewUser(req, res, next) {
+  try { return successResponse(res, { message: 'Account approval updated.', data: await authService.reviewUser(req.params.userId, req.body || {}) }); }
+  catch (err) { return next(err); }
+}
+
 export async function login(req, res, next) {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
     const result = await authService.loginUser({ email, password });
     return successResponse(res, {
       statusCode: 200,
@@ -31,14 +57,21 @@ export async function login(req, res, next) {
 
 export async function getMe(req, res, next) {
   try {
+    const profile = { ...req.user };
+    delete profile.tokenVersion;
     return successResponse(res, {
       statusCode: 200,
       message: 'Current user profile fetched successfully',
-      data: req.user,
+      data: profile,
     });
   } catch (err) {
     next(err);
   }
+}
+
+export async function logout(req, res, next) {
+  try { return successResponse(res, { message: 'Signed out successfully.', data: await authService.logout(req.user.id) }); }
+  catch (err) { return next(err); }
 }
 
 export async function assignHospitalFacilities(req, res, next) {
@@ -62,5 +95,12 @@ export default {
   register,
   login,
   getMe,
+  logout,
   assignHospitalFacilities,
+  verifyEmail,
+  resendVerification,
+  requestPasswordReset,
+  resetPassword,
+  listPendingUsers,
+  reviewUser,
 };

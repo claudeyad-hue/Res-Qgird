@@ -17,13 +17,13 @@ const router = Router();
 function requireTeamAuth(req, res, next) {
   if (process.env.REQUIRE_AUTH_FOR_TEAMS === 'true' || env.isProduction) {
     return protect(req, res, () => {
-      authorize('admin', 'operator', 'responder')(req, res, next);
+      authorize('admin', 'operator', 'responder', 'government_authority', 'rescue_team')(req, res, next);
     });
   }
 
   if (req.headers.authorization) {
     return protect(req, res, () => {
-      authorize('admin', 'operator', 'responder')(req, res, next);
+      authorize('admin', 'operator', 'responder', 'government_authority', 'rescue_team')(req, res, next);
     });
   }
 

@@ -38,6 +38,16 @@ export async function protect(req, res, next) {
       });
     }
 
+    if (!user.emailVerified) {
+      return errorResponse(res, { statusCode: 403, message: 'Verify your email address before accessing this resource.', errorCode: 'EMAIL_NOT_VERIFIED' });
+    }
+    if (!user.isApproved) {
+      return errorResponse(res, { statusCode: 403, message: 'Your account is awaiting administrator approval.', errorCode: 'ACCOUNT_PENDING_APPROVAL' });
+    }
+    if ((decoded.tokenVersion || 0) !== (user.tokenVersion || 0)) {
+      return errorResponse(res, { statusCode: 401, message: 'This session has been signed out. Please sign in again.', errorCode: 'SESSION_REVOKED' });
+    }
+
     req.user = user;
     next();
   } catch (err) {
@@ -64,7 +74,7 @@ export async function optionalProtect(req, res, next) {
   try {
     const decoded = verifyToken(token);
     const user = await authService.getCurrentUser(decoded.id || decoded.userId);
-    if (user && user.isActive) {
+    if (user && user.isActive && user.emailVerified && user.isApproved && (decoded.tokenVersion || 0) === (user.tokenVersion || 0)) {
       req.user = user;
     }
   } catch {

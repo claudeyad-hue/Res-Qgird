@@ -1,5 +1,6 @@
 import hospitalRepository from '../repositories/hospitalRepository.js';
 import { validateCoordinates, isPointInOperationalArea } from '../utils/geoUtils.js';
+import { requireObjectPayload } from '../utils/requestValidation.js';
 
 function httpError(statusCode, errorCode, message) {
   const error = new Error(message);
@@ -62,6 +63,8 @@ class HospitalService {
   }
 
   async createHospital(payload) {
+    payload = requireObjectPayload(payload);
+    if (payload.emergencyStatus !== undefined && !['unknown', 'active', 'accepting', 'limited', 'full', 'diverting'].includes(String(payload.emergencyStatus).toLowerCase())) throw httpError(400, 'INVALID_STATUS', 'emergencyStatus must be unknown, active, accepting, limited, full or diverting.');
     if (!payload.name?.trim()) throw httpError(400, 'HOSPITAL_NAME_REQUIRED', 'Official hospital name is required.');
     const hasLat = payload.latitude !== undefined && payload.latitude !== null && payload.latitude !== '';
     const hasLng = payload.longitude !== undefined && payload.longitude !== null && payload.longitude !== '';
@@ -93,13 +96,19 @@ class HospitalService {
   }
 
   async updateHospital(id, payload) {
+    payload = requireObjectPayload(payload);
     const existing = await this.getHospitalById(id);
     const totalBeds = validateCount(payload.totalBeds ?? payload.bedsTotal, 'totalBeds');
     const availableBeds = validateCount(payload.availableBeds ?? payload.bedsAvail, 'availableBeds');
     const totalICUBeds = validateCount(payload.totalICUBeds ?? payload.icuTotal, 'totalICUBeds');
     const availableICUBeds = validateCount(payload.availableICUBeds ?? payload.icuAvail, 'availableICUBeds');
-    if (totalBeds !== null && availableBeds !== null && availableBeds > totalBeds) throw httpError(400, 'INVALID_BEDS_RANGE', 'Available beds cannot exceed total beds.');
-    if (totalICUBeds !== null && availableICUBeds !== null && availableICUBeds > totalICUBeds) throw httpError(400, 'INVALID_ICU_BEDS_RANGE', 'Available ICU beds cannot exceed total ICU beds.');
+    const resultingTotalBeds = totalBeds ?? existing.totalBeds ?? existing.total_beds;
+    const resultingAvailableBeds = availableBeds ?? existing.availableBeds ?? existing.available_beds;
+    const resultingTotalICU = totalICUBeds ?? existing.totalICUBeds ?? existing.total_icu_beds;
+    const resultingAvailableICU = availableICUBeds ?? existing.availableICUBeds ?? existing.available_icu_beds;
+    if (resultingTotalBeds != null && resultingAvailableBeds != null && resultingAvailableBeds > resultingTotalBeds) throw httpError(400, 'INVALID_BEDS_RANGE', 'Available beds cannot exceed total beds.');
+    if (resultingTotalICU != null && resultingAvailableICU != null && resultingAvailableICU > resultingTotalICU) throw httpError(400, 'INVALID_ICU_BEDS_RANGE', 'Available ICU beds cannot exceed total ICU beds.');
+    if (payload.emergencyStatus !== undefined && !['unknown', 'active', 'accepting', 'limited', 'full', 'diverting'].includes(String(payload.emergencyStatus).toLowerCase())) throw httpError(400, 'INVALID_STATUS', 'emergencyStatus must be unknown, active, accepting, limited, full or diverting.');
     const update = { ...payload };
     if (update.status !== undefined && update.emergencyStatus === undefined) update.emergencyStatus = update.status;
     if (payload.latitude !== undefined || payload.longitude !== undefined) {
@@ -116,20 +125,18 @@ class HospitalService {
     return hospitalRepository.update(id, update);
   }
 
-  async updateHospitalStatus(id, status) {
+  async updateHospitalStatus(id, status, user) {
     if (!status) throw httpError(400, 'MISSING_STATUS', 'Status field is required.');
     const value = String(status).toLowerCase().trim();
     if (!['active', 'accepting', 'limited', 'full', 'diverting', 'unknown'].includes(value)) throw httpError(400, 'INVALID_STATUS', 'Status must be active, accepting, limited, full, diverting or unknown.');
+    this.assertHospitalWriteScope(id, user);
     return this.updateHospital(id, { status: value });
   }
 
   async updateAvailability(id, payload, user) {
+    payload = requireObjectPayload(payload);
     await this.getHospitalById(id);
-    const role = String(user?.role || '').toLowerCase();
-    const assignedIds = (user?.hospitalIds || []).map(String);
-    if (role !== 'admin' && (role !== 'hospital_admin' || !assignedIds.includes(String(id)))) {
-      throw httpError(403, 'HOSPITAL_SCOPE_FORBIDDEN', 'Hospital administrators may update only a hospital assigned to their account.');
-    }
+    this.assertHospitalWriteScope(id, user);
     if (!payload.source?.trim()) throw httpError(400, 'AVAILABILITY_SOURCE_REQUIRED', 'A source for this availability update is required.');
     const availability = {};
     for (const field of ['beds', 'icuBeds', 'oxygen', 'ambulances']) availability[field] = validateCount(payload[field], field);
@@ -140,6 +147,14 @@ class HospitalService {
     availability.updatedBy = user?._id || user?.id || null;
     availability.source = payload.source.trim();
     return hospitalRepository.updateAvailability(id, availability);
+  }
+
+  assertHospitalWriteScope(id, user) {
+    const role = String(user?.role || '').toLowerCase();
+    const assignedIds = (user?.hospitalIds || []).map(String);
+    if (['admin', 'medical', 'government_authority'].includes(role)) return;
+    if (role === 'hospital_admin' && assignedIds.includes(String(id))) return;
+    throw httpError(403, 'HOSPITAL_SCOPE_FORBIDDEN', 'Hospital administrators may update only a hospital assigned to their account.');
   }
 
   async deleteHospital(id) {

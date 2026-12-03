@@ -60,8 +60,8 @@ export async function updateTeam(req, res, next) {
 
 export async function updateTeamStatus(req, res, next) {
   try {
-    const status = req.body.status || req.body.availability;
-    const currentIncidentId = req.body.currentIncidentId;
+    const status = req.body?.status || req.body?.availability;
+    const currentIncidentId = req.body?.currentIncidentId;
     const team = await teamService.updateTeamStatus(req.params.id, status, currentIncidentId);
     return successResponse(res, {
       statusCode: 200,

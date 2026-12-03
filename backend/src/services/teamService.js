@@ -1,5 +1,6 @@
 import teamRepository from '../repositories/teamRepository.js';
 import { validateCoordinates } from '../utils/geoUtils.js';
+import { requireObjectPayload } from '../utils/requestValidation.js';
 
 const TEAM_STATUSES = ['available', 'assigned', 'deployed', 'standby', 'off-duty'];
 
@@ -39,6 +40,7 @@ class TeamService {
   }
 
   async createTeam(payload) {
+    payload = requireObjectPayload(payload);
     if (!payload.name || !payload.type || !payload.location) {
       const error = new Error('Team name, type, and location are required.');
       error.statusCode = 400;
@@ -66,6 +68,7 @@ class TeamService {
   }
 
   async updateTeam(id, payload) {
+    payload = requireObjectPayload(payload);
     await this.getTeamById(id);
     const updates = { ...payload };
     const status = payload.availability || payload.status;
@@ -78,6 +81,7 @@ class TeamService {
         error.errorCode = 'INVALID_STATUS';
         throw error;
       }
+      if (['available', 'off-duty'].includes(updates.availability) && payload.currentIncidentId === undefined) updates.currentIncidentId = null;
     }
     if (payload.latitude !== undefined) updates.latitude = Number(payload.latitude);
     if (payload.longitude !== undefined) updates.longitude = Number(payload.longitude);
@@ -107,6 +111,8 @@ class TeamService {
     if (currentIncidentId !== undefined) {
       updates.assignedIncident = currentIncidentId || null;
       updates.currentIncidentId = currentIncidentId || null;
+    } else if (['available', 'off-duty'].includes(normalized)) {
+      updates.currentIncidentId = null;
     }
     return teamRepository.update(id, updates);
   }

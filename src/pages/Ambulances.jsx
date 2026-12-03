@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
 import Header from '../components/layout/Header';
 import StatCard from '../components/common/StatCard';
-import ambulanceApiService from '../services/ambulanceApiService';
 import { API_BASE } from '../services/apiConfig';
 import 'leaflet/dist/leaflet.css';
+import { useApp } from '../context/AppContext';
+import RecordEditorModal from '../components/common/RecordEditorModal';
+import ConfirmActionModal from '../components/common/ConfirmActionModal';
+import { canManageRecords, canDeleteRecords } from '../utils/recordPermissions.js';
 
 const categories = [
   ['government-108', 'Government 108'], ['government-102', 'Government 102'], ['als', 'ALS'], ['bls', 'BLS'], ['private', 'Private providers'], ['hospital-based', 'Hospital based'],
@@ -16,21 +19,17 @@ const dateLabel = (value) => value ? new Date(value).toLocaleDateString() : 'Unk
 const verificationLabel = (value) => ({ 'official-source': 'Official source listing', 'provider-confirmed': 'Provider confirmed', 'directory-listed': 'Directory listing', unverified: 'Unverified' }[value] || value || 'Unverified');
 
 export default function Ambulances() {
-  const [records, setRecords] = useState([]);
+  const { ambulances: records, user, createRecord, updateRecord, deleteRecord, dataSources, isInitialLoading } = useApp();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [area, setArea] = useState('');
-  const [loading, setLoading] = useState(Boolean(API_BASE));
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    ambulanceApiService.getAmbulances({ limit: 100 }).then((data) => {
-      if (!cancelled && data) setRecords(data);
-    }).catch((err) => { if (!cancelled) setError(err.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const canManage = canManageRecords('ambulances', user);
+  const canDelete = canDeleteRecords('ambulances', user);
+  const loading = isInitialLoading;
+  const error = dataSources.ambulances === 'unavailable' ? 'Ambulance services could not be loaded from the API.' : '';
 
   const shown = useMemo(() => records.filter((record) => {
     if (category !== 'all' && record.category !== category) return false;
@@ -52,6 +51,7 @@ export default function Ambulances() {
         <StatCard value="Not connected" label="Live vehicle tracking" />
       </div>
       <div className="hospital-filters ambulance-filters" aria-label="Ambulance service filters">
+        {canManage && <button type="button" className="btn-primary" onClick={() => setAdding(true)}>Register ambulance service</button>}
         <label>Search providers<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, service or phone" /></label>
         <label>Area<input type="search" value={area} onChange={(event) => setArea(event.target.value)} placeholder="City or district" /></label>
         <label>Service category<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="all">All categories</option>{categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -72,10 +72,14 @@ export default function Ambulances() {
         <div className="ambulance-cards">{shown.map((record) => <article className="ambulance-card" key={record.id}>
           <div className="ambulance-card-top"><div><span className={`ambulance-class ${record.ownership === 'government' ? 'government' : record.ownership === 'private' ? 'private' : ''}`}>{record.ownership || 'unknown'} · {categories.find(([value]) => value === record.category)?.[1] || record.category}</span><h3>{record.name}</h3><p>{record.providerName}</p></div><span className="ambulance-verification">{record.verificationStatus === 'official-source' || record.verificationStatus === 'provider-confirmed' ? '✓ ' : ''}{verificationLabel(record.verificationStatus)}</span></div>
           <dl><dt>Service</dt><dd>{display(record.serviceType)}</dd><dt>Area</dt><dd>{[record.city, record.district, record.state].filter(Boolean).join(', ') || 'Unknown'}</dd><dt>Address</dt><dd>{display(record.address)}</dd><dt>Vehicle / facilities</dt><dd>{record.vehicleType || (record.facilities?.length ? record.facilities.join(', ') : 'Unknown')}</dd><dt>Availability</dt><dd>{record.availabilityStatus || 'Unknown'}</dd><dt>Last verified</dt><dd>{dateLabel(record.lastVerifiedAt)}</dd><dt>Source page updated</dt><dd>{dateLabel(record.sourcePublishedAt)}</dd>{record.publishedFleetCount != null && <><dt>Published district fleet count</dt><dd>{record.publishedFleetCount} (aggregate; not individually mapped)</dd></>}</dl>
+          {record.assignedIncidentId && <p>Assigned incident: {record.assignedIncidentId}</p>}
           <div className="ambulance-card-actions">{record.contactNumber ? <a className="ambulance-call" href={`tel:${record.contactNumber}`}>Call {record.contactNumber}</a> : <span className="ambulance-call disabled">Contact unknown</span>}<a href={record.sourceUrl} target="_blank" rel="noreferrer">Source ↗</a></div>
+          {canManage && <div className="crud-actions"><button type="button" className="btn-secondary" onClick={() => setEditing(record)}>Edit service</button>{canDelete && <button type="button" className="btn-danger" onClick={() => setDeleting(record)}>Delete service</button>}</div>}
         </article>)}</div>
       </section>
       <div className="ambulance-data-note">Showing {governmentCount} government and {privateCount} private records in the current results. Other provider records will appear after source review; unavailable fields remain Unknown.</div>
     </div>
+    <RecordEditorModal key={`ambulance-${editing?.id || (adding ? 'new' : 'closed')}`} entity="ambulances" record={editing} open={adding || Boolean(editing)} onClose={() => { setAdding(false); setEditing(null); }} onSave={(payload) => adding ? createRecord('ambulances', payload) : updateRecord('ambulances', editing.id, payload)} />
+    <ConfirmActionModal open={Boolean(deleting)} title="Delete ambulance service?" message={deleting ? `Delete ${deleting.name} from ${deleting.providerName}? Its facility links will be removed.` : ''} onCancel={() => setDeleting(null)} onConfirm={async () => { await deleteRecord('ambulances', deleting.id); setDeleting(null); }} />
   </>;
 }

@@ -12,6 +12,7 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
   const [severity, setSeverity] = useState('medium');
   const [affected, setAffected] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const typeInputRef = useRef(null);
 
   useEffect(() => {
@@ -25,13 +26,14 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
       setSeverity('medium');
       setAffected('');
       setError('');
+      setSubmitting(false);
       setTimeout(() => {
         typeInputRef.current?.focus();
       }, 50);
     }
   }, [isOpen]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!type.trim() || !title.trim() || !location.trim() || !description.trim() || latitude === '' || longitude === '') {
       setError('Enter the incident details and coordinates. Use Live Map to select a verified point.');
@@ -44,7 +46,10 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
       setError(coordinates.error || 'Choose coordinates inside the Ghaziabad operational area.');
       return;
     }
-    onSubmit({
+    setSubmitting(true);
+    setError('');
+    try {
+      const saved = await onSubmit({
       type,
       title: title.trim(),
       description: description.trim(),
@@ -53,11 +58,17 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
       affectedPeople: affected === '' ? null : Number(affected),
       latitude: lat,
       longitude: lng,
-    });
+      });
+      if (!saved) throw new Error('The incident was not saved. Check your access and try again.');
+    } catch (submitError) {
+      setError(submitError.message || 'The incident could not be saved. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Report incident">
+    <Modal isOpen={isOpen} onClose={() => { if (!submitting) onClose(); }} title="Report incident">
       <form onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="rf-type">Type</label>
@@ -123,6 +134,7 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
             id="rf-cancel"
             type="button"
             onClick={onClose}
+            disabled={submitting}
           >
             Cancel
           </button>
@@ -130,8 +142,9 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
             className="btn-primary"
             id="rf-submit"
             type="submit"
+            disabled={submitting}
           >
-            Submit report
+            {submitting ? 'Saving incident…' : 'Submit report'}
           </button>
         </div>
       </form>

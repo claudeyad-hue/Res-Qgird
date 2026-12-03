@@ -73,10 +73,10 @@ export async function updateHospital(req, res, next) {
 
 export async function updateHospitalStatus(req, res, next) {
   try {
-    const status = req.body.status || req.body.emergencyStatus;
+    const status = req.body?.status || req.body?.emergencyStatus;
     const hospital = await hospitalService.updateAvailability(req.params.id, {
       emergencyStatus: status,
-      source: req.body.source,
+      source: req.body?.source,
     }, req.user);
     return successResponse(res, {
       statusCode: 200,

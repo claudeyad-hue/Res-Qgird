@@ -6,6 +6,8 @@ import zoneService from '../services/zoneService';
 import hospitalApiService from '../services/hospitalApiService';
 import ambulanceApiService from '../services/ambulanceApiService';
 import resourceApiService from '../services/resourceApiService';
+import dashboardApiService from '../services/dashboardApiService';
+import recordCrudApiService from '../services/recordCrudApiService.js';
 import { API_BASE } from '../services/apiConfig.js';
 import authApiService from '../services/authApiService.js';
 import { readSessionToken } from '../services/apiClient.js';
@@ -58,6 +60,7 @@ export function AppProvider({ children }) {
   const [resources, setResources] = useState([]);
   const [hospitals, setHospitals] = useState(INITIAL_HOSPITALS);
   const [ambulances, setAmbulances] = useState([]);
+  const [dashboardSummary, setDashboardSummary] = useState(null);
   const [dataSources, setDataSources] = useState({
     incidents: 'not connected', teams: 'not connected', hospitals: 'official directory', ambulances: 'not connected', resources: 'not connected', zones: 'not connected',
   });
@@ -124,16 +127,58 @@ export function AppProvider({ children }) {
     return account;
   }, []);
 
-  const signOut = useCallback(() => {
-    authApiService.clearSession();
-    setUser(null);
-    setIncidents([]);
-    setTeams([]);
-    setZones([]);
-    setResources([]);
-    setHospitals(INITIAL_HOSPITALS);
-    setDataSources({ incidents: 'not connected', teams: 'not connected', hospitals: 'official directory', resources: 'not connected', zones: 'not connected' });
+  const signOut = useCallback(async () => {
+    try { await authApiService.logout(); } catch { /* Local sign-out still proceeds if the API is unreachable. */ }
+    finally {
+      authApiService.clearSession();
+      setUser(null);
+      setIncidents([]);
+      setTeams([]);
+      setZones([]);
+      setResources([]);
+      setHospitals(INITIAL_HOSPITALS);
+      setDashboardSummary(null);
+      setDataSources({ incidents: 'not connected', teams: 'not connected', hospitals: 'official directory', resources: 'not connected', zones: 'not connected' });
+    }
   }, []);
+
+  const refreshEntity = useCallback(async (entity) => {
+    const loaders = {
+      incidents: incidentService.getIncidents,
+      hospitals: hospitalApiService.getHospitals,
+      resources: resourceApiService.getResources,
+      teams: teamService.getTeams,
+      ambulances: ambulanceApiService.getAmbulances,
+    };
+    const setters = { incidents: setIncidents, hospitals: setHospitals, resources: setResources, teams: setTeams, ambulances: setAmbulances };
+    if (!loaders[entity]) throw new Error(`Unknown record type: ${entity}`);
+    const [records, summary] = await Promise.all([loaders[entity](), dashboardApiService.getSummary()]);
+    if (records) setters[entity](records);
+    if (summary) setDashboardSummary(summary);
+    setLastUpdated(new Date().toLocaleTimeString());
+    setDataSources((sources) => ({ ...sources, [entity]: 'API' }));
+    return records;
+  }, []);
+
+  const mutateRecord = useCallback(async (operation, entity, id, payload) => {
+    const saved = operation === 'create'
+      ? await recordCrudApiService.create(entity, payload)
+      : operation === 'update'
+        ? await recordCrudApiService.update(entity, id, payload)
+        : await recordCrudApiService.remove(entity, id);
+    try {
+      await refreshEntity(entity);
+      const labels = { incidents: 'Incident', hospitals: 'Hospital', resources: 'Resource', teams: 'Team', ambulances: 'Ambulance' };
+      showToast(`${labels[entity]} ${operation === 'remove' ? 'deleted' : operation === 'create' ? 'created' : 'updated'} successfully.`);
+    } catch (refreshError) {
+      showToast(`Saved successfully, but refresh failed: ${refreshError.message}`);
+    }
+    return saved;
+  }, [refreshEntity, showToast]);
+
+  const createRecord = useCallback((entity, payload) => mutateRecord('create', entity, null, payload), [mutateRecord]);
+  const updateRecord = useCallback((entity, id, payload) => mutateRecord('update', entity, id, payload), [mutateRecord]);
+  const deleteRecord = useCallback((entity, id) => mutateRecord('remove', entity, id), [mutateRecord]);
 
   useEffect(() => {
     if (!readSessionToken()) {
@@ -185,8 +230,9 @@ export function AppProvider({ children }) {
           hospitalApiService.getHospitals(),
           ambulanceApiService.getAmbulances(),
           resourceApiService.getResources(),
+          dashboardApiService.getSummary(),
         ]);
-        const [loadedIncidents, loadedTeams, loadedZones, loadedHospitals, loadedAmbulances, loadedResources] = results;
+        const [loadedIncidents, loadedTeams, loadedZones, loadedHospitals, loadedAmbulances, loadedResources, loadedDashboard] = results;
         if (cancelled) return;
         if (loadedIncidents.status === 'fulfilled') setIncidents(loadedIncidents.value);
         if (loadedIncidents.status === 'fulfilled') {
@@ -197,12 +243,13 @@ export function AppProvider({ children }) {
         if (loadedHospitals.status === 'fulfilled' && loadedHospitals.value) setHospitals(loadedHospitals.value);
         if (loadedAmbulances.status === 'fulfilled' && loadedAmbulances.value) setAmbulances(loadedAmbulances.value);
         if (loadedResources.status === 'fulfilled' && loadedResources.value) setResources(loadedResources.value);
+        if (loadedDashboard.status === 'fulfilled' && loadedDashboard.value) setDashboardSummary(loadedDashboard.value);
         setDataSources({
           incidents: loadedIncidents.status === 'fulfilled' ? (API_BASE ? 'API' : 'not connected') : 'unavailable',
           teams: loadedTeams.status === 'fulfilled' ? (API_BASE ? 'API' : 'not connected') : 'unavailable',
-          hospitals: loadedHospitals.status === 'fulfilled' && loadedHospitals.value && API_BASE ? 'API' : 'official directory',
-          ambulances: loadedAmbulances.status === 'fulfilled' && Array.isArray(loadedAmbulances.value) ? (API_BASE ? 'API' : 'not connected') : 'unavailable',
-          resources: loadedResources.status === 'fulfilled' && Array.isArray(loadedResources.value) ? (API_BASE ? 'API' : 'not connected') : 'not connected',
+          hospitals: loadedHospitals.status === 'rejected' ? 'unavailable' : loadedHospitals.value && API_BASE ? 'API' : 'official directory',
+          ambulances: loadedAmbulances.status === 'rejected' ? 'unavailable' : Array.isArray(loadedAmbulances.value) ? (API_BASE ? 'API' : 'not connected') : 'not connected',
+          resources: loadedResources.status === 'rejected' ? 'unavailable' : Array.isArray(loadedResources.value) ? (API_BASE ? 'API' : 'not connected') : 'not connected',
           zones: 'not connected',
         });
         for (const result of results) {
@@ -225,8 +272,17 @@ export function AppProvider({ children }) {
     const interval = setInterval(async () => {
       try {
         setIsPolling(true);
-        const freshIncidents = await incidentService.getIncidents();
-        const newlyCritical = freshIncidents.filter((incident) => {
+        const [incidentRefresh, summaryRefresh, resourcesRefresh, hospitalsRefresh, teamsRefresh, ambulancesRefresh] = await Promise.allSettled([
+          incidentService.getIncidents(),
+          dashboardApiService.getSummary(),
+          resourceApiService.getResources(),
+          hospitalApiService.getHospitals(),
+          teamService.getTeams(),
+          ambulanceApiService.getAmbulances(),
+        ]);
+        const freshIncidents = incidentRefresh.status === 'fulfilled' ? incidentRefresh.value : null;
+        const freshSummary = summaryRefresh.status === 'fulfilled' ? summaryRefresh.value : null;
+        const newlyCritical = (freshIncidents || []).filter((incident) => {
           const isNew = !knownIncidentIds.current.has(incident.id);
           knownIncidentIds.current.add(incident.id);
           return isNew && String(incident.severity).toLowerCase() === 'critical';
@@ -238,11 +294,24 @@ export function AppProvider({ children }) {
             });
           }
         }
-        setIncidents(freshIncidents);
-        if (API_BASE) setDataSources((sources) => ({ ...sources, incidents: 'API' }));
+        if (freshIncidents) setIncidents(freshIncidents);
+        if (freshSummary) setDashboardSummary(freshSummary);
+        if (resourcesRefresh.status === 'fulfilled' && resourcesRefresh.value) setResources(resourcesRefresh.value);
+        if (hospitalsRefresh.status === 'fulfilled' && hospitalsRefresh.value) setHospitals(hospitalsRefresh.value);
+        if (teamsRefresh.status === 'fulfilled' && teamsRefresh.value) setTeams(teamsRefresh.value);
+        if (ambulancesRefresh.status === 'fulfilled' && ambulancesRefresh.value) setAmbulances(ambulancesRefresh.value);
+        setDataSources((sources) => ({
+          ...sources,
+          incidents: incidentRefresh.status === 'fulfilled' ? 'API' : 'unavailable',
+          resources: resourcesRefresh.status === 'fulfilled' && resourcesRefresh.value ? 'API' : 'unavailable',
+          hospitals: hospitalsRefresh.status === 'fulfilled' && hospitalsRefresh.value ? 'API' : 'unavailable',
+          teams: teamsRefresh.status === 'fulfilled' ? 'API' : 'unavailable',
+          ambulances: ambulancesRefresh.status === 'fulfilled' && ambulancesRefresh.value ? 'API' : 'unavailable',
+        }));
+        for (const result of [incidentRefresh, summaryRefresh, resourcesRefresh, hospitalsRefresh, teamsRefresh, ambulancesRefresh]) {
+          if (result.status === 'rejected') console.warn('Polling check encountered error:', result.reason?.message);
+        }
         setLastUpdated(new Date().toLocaleTimeString());
-      } catch (err) {
-        console.warn('Polling check encountered error:', err.message);
       } finally {
         setTimeout(() => setIsPolling(false), 600);
       }
@@ -469,6 +538,11 @@ export function AppProvider({ children }) {
 
     // Data Collections
     incidents,
+    dashboardSummary,
+    refreshEntity,
+    createRecord,
+    updateRecord,
+    deleteRecord,
     criticalCount,
     teams,
     zones,

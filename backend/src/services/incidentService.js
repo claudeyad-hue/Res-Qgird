@@ -2,6 +2,25 @@
 // Implements business logic and boundary validation for incidents using the repository layer.
 import incidentRepository from '../repositories/incidentRepository.js';
 import { validateCoordinates } from '../utils/geoUtils.js';
+import { requireObjectPayload } from '../utils/requestValidation.js';
+
+const INCIDENT_STATUSES = ['reported', 'verified', 'assigned', 'rescue dispatched', 'in progress', 'resolved'];
+const INCIDENT_SEVERITIES = ['critical', 'high', 'medium', 'low'];
+
+function validateIncidentValues(values) {
+  if (values.severity !== undefined && !INCIDENT_SEVERITIES.includes(String(values.severity).toLowerCase())) {
+    const err = new Error(`Severity must be one of: ${INCIDENT_SEVERITIES.join(', ')}.`); err.statusCode = 400; err.errorCode = 'INVALID_SEVERITY'; throw err;
+  }
+  if (values.status !== undefined && !INCIDENT_STATUSES.includes(String(values.status).toLowerCase().replaceAll('-', ' '))) {
+    const err = new Error(`Status must be one of: ${INCIDENT_STATUSES.join(', ')}.`); err.statusCode = 400; err.errorCode = 'INVALID_STATUS'; throw err;
+  }
+  if (values.affectedPeople !== undefined && values.affectedPeople !== null && (!Number.isInteger(Number(values.affectedPeople)) || Number(values.affectedPeople) < 0)) {
+    const err = new Error('affectedPeople must be a non-negative whole number.'); err.statusCode = 400; err.errorCode = 'INVALID_AFFECTED_PEOPLE'; throw err;
+  }
+  if (values.priority !== undefined && (!Number.isInteger(Number(values.priority)) || Number(values.priority) < 1 || Number(values.priority) > 5)) {
+    const err = new Error('priority must be a whole number from 1 to 5.'); err.statusCode = 400; err.errorCode = 'INVALID_PRIORITY'; throw err;
+  }
+}
 
 class IncidentService {
   async getIncidents(query = {}) {
@@ -20,6 +39,8 @@ class IncidentService {
   }
 
   async createIncident(payload) {
+    payload = requireObjectPayload(payload);
+    validateIncidentValues(payload);
     const title = String(payload.title || '').trim();
     const description = String(payload.description || payload.desc || '').trim();
     const location = String(payload.location || payload.address || '').trim();
@@ -30,10 +51,10 @@ class IncidentService {
       err.errorCode = 'MISSING_INCIDENT_DETAILS';
       throw err;
     }
-    const latitude = parseFloat(payload.latitude);
-    const longitude = parseFloat(payload.longitude);
+    const latitude = Number(payload.latitude);
+    const longitude = Number(payload.longitude);
 
-    if (Number.isNaN(latitude) || Number.isNaN(longitude)) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       const err = new Error('Valid latitude and longitude coordinates are required.');
       err.statusCode = 400;
       err.errorCode = 'INVALID_COORDINATES';
@@ -73,7 +94,9 @@ class IncidentService {
   }
 
   async updateIncident(id, payload, user) {
+    payload = requireObjectPayload(payload);
     const existing = await this.getIncidentById(id);
+    validateIncidentValues(payload);
 
     const updateFields = {};
     if (payload.title !== undefined) updateFields.title = payload.title;
@@ -100,7 +123,7 @@ class IncidentService {
     }
 
     if (payload.reportedBy !== undefined) updateFields.reportedBy = payload.reportedBy;
-    if (payload.affectedPeople !== undefined) updateFields.affectedPeople = parseInt(payload.affectedPeople, 10);
+    if (payload.affectedPeople !== undefined) updateFields.affectedPeople = payload.affectedPeople === null ? 0 : Number(payload.affectedPeople);
     if (payload.team !== undefined) updateFields.team = payload.team;
     if (payload.assignedTeamId !== undefined) updateFields.assignedTeamId = payload.assignedTeamId;
 

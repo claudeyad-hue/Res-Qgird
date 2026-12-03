@@ -69,7 +69,7 @@ export async function updateIncident(req, res, next) {
 
 export async function updateIncidentStatus(req, res, next) {
   try {
-    const status = req.body.status;
+    const status = req.body?.status;
     const incident = await incidentService.updateIncidentStatus(req.params.id, status, req.user);
     return successResponse(res, {
       statusCode: 200,

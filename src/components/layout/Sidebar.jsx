@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { to: '/map', label: 'Live Map', icon: '◎' },
   { to: '/incidents', label: 'Incidents', icon: '⚠' },
   { to: '/resources', label: 'Resources', icon: '◧' },
+  { to: '/teams', label: 'Teams', icon: '⚑' },
   { to: '/hospitals', label: 'Hospitals', icon: '✚' },
   { to: '/ambulances', label: 'Ambulances', icon: '🚑' },
 ];
@@ -17,7 +18,7 @@ const NAV_BOTTOM = [
 ];
 
 export default function Sidebar({ onNavigate }) {
-  const { criticalCount } = useApp();
+  const { criticalCount, user } = useApp();
   const location = useLocation();
   const isDashboardRoute = location.pathname === '/';
   return (
@@ -39,6 +40,8 @@ export default function Sidebar({ onNavigate }) {
           )}
         </NavLink>
       ))}
+
+      {user?.role === 'admin' && <NavLink to="/account-requests" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`} onClick={() => onNavigate?.()}><span aria-hidden="true">◷</span><span>Account requests</span></NavLink>}
 
       <div className="nav-div" />
 

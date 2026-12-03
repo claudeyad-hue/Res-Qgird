@@ -19,13 +19,13 @@ const router = Router();
 function requireHospitalAuth(req, res, next) {
   if (process.env.REQUIRE_AUTH_FOR_HOSPITALS === 'true' || env.isProduction) {
     return protect(req, res, () => {
-      authorize('admin', 'medical')(req, res, next);
+      authorize('admin', 'medical', 'government_authority')(req, res, next);
     });
   }
 
   if (req.headers.authorization) {
     return protect(req, res, () => {
-      authorize('admin', 'medical')(req, res, next);
+      authorize('admin', 'medical', 'government_authority')(req, res, next);
     });
   }
 
@@ -36,7 +36,7 @@ router.get('/', getHospitals);
 router.get('/nearby', getNearbyHospitals);
 router.get('/nearest', getNearestHospital); // Phase G: Nearest eligible hospital
 router.get('/:id', getHospitalById);
-router.patch('/:id/availability', protect, authorize('hospital_admin'), updateHospitalAvailability);
+router.patch('/:id/availability', protect, authorize('admin', 'hospital_admin', 'medical', 'government_authority'), updateHospitalAvailability);
 router.post('/', requireHospitalAuth, createHospital);
 router.put('/:id', requireHospitalAuth, updateHospital);
 router.patch('/:id/status', protect, authorize('hospital_admin'), updateHospitalStatus);

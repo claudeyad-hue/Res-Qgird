@@ -36,7 +36,7 @@ class IncidentRepository {
     await query('INSERT INTO incident_updates(incident_id,message,updated_by) VALUES($1,$2,NULLIF($3,\'\')::uuid)',[existing.id,message,user?.id||'']);
     return map(r.rows[0]);
   }
-  async delete(id) { const r=await byId(id);if(!r.rows[0])return false;return Boolean((await query('DELETE FROM incidents WHERE id=$1',[r.rows[0].id])).rowCount); }
+  async delete(id) { const r=await byId(id);if(!r.rows[0])return false;return withTransaction(async(client)=>{const incident=r.rows[0];await client.query('UPDATE teams SET current_incident_id=NULL,current_incident_code=NULL,updated_at=now() WHERE current_incident_id=$1 OR current_incident_code=$2',[incident.id,incident.incident_code]);return Boolean((await client.query('DELETE FROM incidents WHERE id=$1',[incident.id])).rowCount);}); }
   async nearby({latitude,longitude,radiusMeters=50000,limit=100}={}) { const distance=distanceMetersSql('i'); const r=await query(`SELECT i.*,${distance} AS distance_meters FROM incidents i WHERE i.latitude IS NOT NULL AND i.longitude IS NOT NULL AND ${distance}<=$3 ORDER BY distance_meters LIMIT $4`,[latitude,longitude,radiusMeters,limit]);return r.rows.map(row=>({...map(row),distanceMeters:Number(row.distance_meters)})); }
   async history(id) { const r=await byId(id); if(!r.rows[0])return null; const u=await query('SELECT * FROM incident_updates WHERE incident_id=$1 ORDER BY created_at DESC',[r.rows[0].id]);return u.rows; }
 }

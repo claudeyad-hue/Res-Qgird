@@ -58,7 +58,7 @@ export async function updateResource(req, res, next) {
 
 export async function updateResourceStatus(req, res, next) {
   try {
-    const status = req.body.status;
+    const status = req.body?.status;
     const resource = await resourceService.updateResourceStatus(req.params.id, status);
     return successResponse(res, {
       statusCode: 200,

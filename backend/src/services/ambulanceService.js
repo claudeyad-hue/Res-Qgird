@@ -1,7 +1,8 @@
 import ambulanceRepository from '../repositories/ambulanceRepository.js';
+import incidentRepository from '../repositories/incidentRepository.js';
 import { AMBULANCE_CATEGORIES, AMBULANCE_VERIFICATION } from '../constants/ambulanceConstants.js';
 
-const fields = ['recordCode', 'name', 'providerName', 'ownership', 'category', 'serviceType', 'contactNumber', 'alternateContact', 'address', 'city', 'district', 'state', 'location', 'vehicleType', 'facilities', 'operatingHours', 'availabilityStatus', 'verificationStatus', 'sourceUrl', 'sourcePublishedAt', 'lastVerifiedAt', 'scope', 'publishedFleetCount'];
+const fields = ['recordCode', 'name', 'providerName', 'ownership', 'category', 'serviceType', 'contactNumber', 'alternateContact', 'address', 'city', 'district', 'state', 'location', 'vehicleType', 'facilities', 'operatingHours', 'availabilityStatus', 'verificationStatus', 'sourceUrl', 'sourcePublishedAt', 'lastVerifiedAt', 'scope', 'publishedFleetCount', 'assignedIncidentId'];
 function httpError(statusCode, errorCode, message) { const error = new Error(message); error.statusCode = statusCode; error.errorCode = errorCode; return error; }
 function validateQuery(query) {
   const page = Number(query.page ?? 1); const limit = Number(query.limit ?? 50);
@@ -25,6 +26,11 @@ function normalizePayload(payload, { partial = false } = {}) {
   if (result.verificationStatus != null && !AMBULANCE_VERIFICATION.includes(result.verificationStatus)) throw httpError(400, 'INVALID_VERIFICATION_STATUS', 'Unknown verification status.');
   if (result.availabilityStatus != null && !['unknown', 'available', 'unavailable'].includes(result.availabilityStatus)) throw httpError(400, 'INVALID_AVAILABILITY', 'availabilityStatus must be unknown, available or unavailable.');
   if (result.location != null && (result.location.type !== 'Point' || !Array.isArray(result.location.coordinates) || result.location.coordinates.length !== 2 || !result.location.coordinates.every(Number.isFinite) || Math.abs(result.location.coordinates[0]) > 180 || Math.abs(result.location.coordinates[1]) > 90)) throw httpError(400, 'INVALID_LOCATION', 'location must be a GeoJSON Point with in-range [longitude, latitude] numeric coordinates.');
+  if (result.latitude !== undefined || result.longitude !== undefined) {
+    if (result.latitude == null || result.longitude == null || !Number.isFinite(Number(result.latitude)) || !Number.isFinite(Number(result.longitude)) || Math.abs(Number(result.latitude)) > 90 || Math.abs(Number(result.longitude)) > 180) throw httpError(400, 'INVALID_COORDINATES', 'latitude and longitude must be supplied together with valid numeric values.');
+    result.latitude = Number(result.latitude);
+    result.longitude = Number(result.longitude);
+  }
   if (result.scope != null && !['provider-location', 'district-service'].includes(result.scope)) throw httpError(400, 'INVALID_SCOPE', 'scope must be provider-location or district-service.');
   if ((result.scope === 'district-service') && result.location) throw httpError(400, 'DISTRICT_SERVICE_CANNOT_BE_MAPPED', 'District-level services cannot be mapped as provider or vehicle locations.');
   if (result.contactNumber && !/^[\d+()\-\s]{3,40}$/.test(result.contactNumber)) throw httpError(400, 'INVALID_CONTACT', 'contactNumber contains unsupported characters.');
@@ -40,6 +46,7 @@ function normalizePayload(payload, { partial = false } = {}) {
     }
   }
   if (result.publishedFleetCount != null) result.publishedFleetCount = Number(result.publishedFleetCount);
+  if (result.assignedIncidentId != null && (typeof result.assignedIncidentId !== 'string' || !result.assignedIncidentId.trim() || result.assignedIncidentId.length > 80)) throw httpError(400, 'INVALID_INCIDENT_ID', 'assignedIncidentId must be a valid incident code of 80 characters or fewer, or null.');
   return result;
 }
 
@@ -48,13 +55,18 @@ class AmbulanceService {
   async getById(id) { const record = await ambulanceRepository.findById(id); if (!record) throw httpError(404, 'AMBULANCE_NOT_FOUND', `Ambulance provider '${id}' not found.`); return record; }
   async create(payload) {
     const record = normalizePayload(payload);
+    if (record.assignedIncidentId) {
+      const incident = await incidentRepository.findById(record.assignedIncidentId);
+      if (!incident) throw httpError(404, 'INCIDENT_NOT_FOUND', `Incident '${record.assignedIncidentId}' was not found.`);
+      record.assignedIncidentId = incident.incident_code;
+    }
     return ambulanceRepository.create({
       city: 'Ghaziabad', district: 'Ghaziabad', state: 'Uttar Pradesh',
       ownership: 'unknown', availabilityStatus: 'unknown', verificationStatus: 'unverified', scope: 'provider-location', facilities: [],
       ...record,
     });
   }
-  async update(id, payload) { const updates = normalizePayload(payload, { partial: true }); if (!Object.keys(updates).length) throw httpError(400, 'EMPTY_UPDATE', 'Provide at least one supported field.'); await this.getById(id); return ambulanceRepository.update(id, updates); }
+  async update(id, payload) { const updates = normalizePayload(payload, { partial: true }); if (!Object.keys(updates).length) throw httpError(400, 'EMPTY_UPDATE', 'Provide at least one supported field.'); await this.getById(id); if (updates.assignedIncidentId) { const incident = await incidentRepository.findById(updates.assignedIncidentId); if (!incident) throw httpError(404, 'INCIDENT_NOT_FOUND', `Incident '${updates.assignedIncidentId}' was not found.`); updates.assignedIncidentId = incident.incident_code; } return ambulanceRepository.update(id, updates); }
   async remove(id) { await this.getById(id); await ambulanceRepository.delete(id); return { id }; }
   async setVerification(id, status, sourceUrl) {
     if (!AMBULANCE_VERIFICATION.includes(status)) throw httpError(400, 'INVALID_VERIFICATION_STATUS', 'Unknown verification status.');

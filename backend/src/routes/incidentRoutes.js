@@ -19,14 +19,14 @@ const router = Router();
 function requireIncidentAuth(req, res, next) {
   if (process.env.REQUIRE_AUTH_FOR_INCIDENTS === 'true' || env.isProduction) {
     return protect(req, res, () => {
-      authorize('admin', 'operator', 'responder')(req, res, next);
+      authorize('admin', 'operator', 'responder', 'government_authority', 'police', 'fire_department', 'rescue_team')(req, res, next);
     });
   }
 
   // If token is provided, still validate role
   if (req.headers.authorization) {
     return protect(req, res, () => {
-      authorize('admin', 'operator', 'responder')(req, res, next);
+      authorize('admin', 'operator', 'responder', 'government_authority', 'police', 'fire_department', 'rescue_team')(req, res, next);
     });
   }
 
@@ -35,7 +35,7 @@ function requireIncidentAuth(req, res, next) {
 
 router.get('/', getIncidents);
 router.get('/nearby', getNearbyIncidents);
-router.get('/:id/history', protect, authorize('admin','operator','responder'), getIncidentHistory);
+router.get('/:id/history', protect, authorize('admin','operator','responder','government_authority','police','fire_department','rescue_team'), getIncidentHistory);
 router.get('/:id', getIncidentById);
 router.post('/', requireIncidentAuth, createIncident);
 router.put('/:id', requireIncidentAuth, updateIncident);

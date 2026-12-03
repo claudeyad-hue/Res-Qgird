@@ -14,17 +14,21 @@ import IncidentDrawerContent, { IncidentDrawerActions } from '../components/inci
 export default function Dashboard() {
   const navigate = useNavigate();
   const {
-    user, incidents, hospitals, resources, hospitalStats, teams, lastUpdated, isInitialLoading,
+    user, incidents, hospitals, resources, hospitalStats, teams, dashboardSummary, lastUpdated, isInitialLoading,
     criticalCount, drawer, openDrawer, closeDrawer,
     assignTeam, updateIncidentStatus,
   } = useApp();
 
   const activeIncidents = incidents.filter(i => String(i.status).toLowerCase() !== 'resolved');
+  const activeIncidentCount = dashboardSummary?.activeIncidents ?? activeIncidents.length;
+  const displayedCriticalCount = dashboardSummary?.criticalIncidents ?? criticalCount;
   const recentIncidents = activeIncidents.slice(0, 4);
   const selectedIncident = drawer.type === 'incident' ? incidents.find(i => i.id === drawer.id) : null;
 
   const affectedCounts = incidents.map((incident) => incident.affectedPeople ?? incident.affected).filter((value) => Number.isFinite(Number(value)) && value !== null && value !== '');
-  const totalAffected = affectedCounts.length ? affectedCounts.reduce((sum, value) => sum + Number(value), 0) : null;
+  const totalAffected = dashboardSummary
+    ? Number(dashboardSummary.peopleAffected || 0)
+    : affectedCounts.length ? affectedCounts.reduce((sum, value) => sum + Number(value), 0) : null;
   const rescueTeams = teams.filter((team) => ['deployed', 'assigned'].includes(String(team.status || team.availability || '').toLowerCase())).length;
 
   return (
@@ -35,16 +39,16 @@ export default function Dashboard() {
       />
       <div className="screen-body">
         <SituationBar
-          situation={`${criticalCount} critical incident${criticalCount !== 1 ? 's' : ''} and ${activeIncidents.length} active incident${activeIncidents.length !== 1 ? 's' : ''}.`}
+          situation={`${displayedCriticalCount} critical incident${displayedCriticalCount !== 1 ? 's' : ''} and ${activeIncidentCount} active incident${activeIncidentCount !== 1 ? 's' : ''}.`}
           updated={lastUpdated ? `Last refreshed ${lastUpdated}` : 'Awaiting data refresh'}
         />
 
         {/* Stats Row */}
         <div className="stat-grid">
-          <StatCard value={activeIncidents.length} label="Active incidents" />
-          <StatCard value={criticalCount} label="Critical incidents" />
+          <StatCard value={activeIncidentCount} label="Active incidents" />
+          <StatCard value={displayedCriticalCount} label="Critical incidents" />
           <StatCard value={totalAffected === null ? '—' : totalAffected.toLocaleString()} label="People reported affected" />
-          <StatCard value={hospitalStats.total} label="Hospital source listings" />
+          <StatCard value={dashboardSummary?.hospitalDirectoryCount ?? hospitalStats.total} label="Hospital source listings" />
           <StatCard value={rescueTeams} label="Units assigned / deployed" />
         </div>
 

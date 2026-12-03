@@ -17,13 +17,13 @@ const router = Router();
 function requireResourceAuth(req, res, next) {
   if (process.env.REQUIRE_AUTH_FOR_RESOURCES === 'true' || env.isProduction) {
     return protect(req, res, () => {
-      authorize('admin', 'operator', 'medical')(req, res, next);
+      authorize('admin', 'operator', 'medical', 'government_authority')(req, res, next);
     });
   }
 
   if (req.headers.authorization) {
     return protect(req, res, () => {
-      authorize('admin', 'operator', 'medical')(req, res, next);
+      authorize('admin', 'operator', 'medical', 'government_authority')(req, res, next);
     });
   }
 
@@ -32,7 +32,7 @@ function requireResourceAuth(req, res, next) {
 
 router.get('/', getResources);
 router.get('/:id', getResourceById);
-router.post('/:id/allocations', protect, authorize('admin', 'operator', 'medical'), allocateResource);
+router.post('/:id/allocations', protect, authorize('admin', 'operator', 'medical', 'government_authority', 'rescue_team'), allocateResource);
 router.post('/', requireResourceAuth, createResource);
 router.put('/:id', requireResourceAuth, updateResource);
 router.patch('/:id/status', requireResourceAuth, updateResourceStatus);

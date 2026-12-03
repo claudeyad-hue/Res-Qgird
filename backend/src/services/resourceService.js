@@ -2,6 +2,9 @@
 // Implements business logic and boundary validation for resources.
 import resourceRepository from '../repositories/resourceRepository.js';
 import { validateCoordinates } from '../utils/geoUtils.js';
+import { requireObjectPayload } from '../utils/requestValidation.js';
+
+const RESOURCE_STATUSES = ['available', 'low', 'allocated', 'in-transit', 'depleted', 'unknown'];
 
 class ResourceService {
   async getResources(query = {}) {
@@ -20,6 +23,7 @@ class ResourceService {
   }
 
   async createResource(payload) {
+    payload = requireObjectPayload(payload);
     if(!String(payload.name||'').trim()||String(payload.name).trim().length>120||!String(payload.type||'').trim()||String(payload.type).trim().length>100){const err=new Error('Resource name and type are required and must fit their field limits.');err.statusCode=400;err.errorCode='INVALID_RESOURCE_DETAILS';throw err;}
     const quantity = Number(payload.amount ?? payload.availableQuantity ?? payload.quantity);
     if (!Number.isFinite(quantity) || quantity < 0) {
@@ -34,6 +38,9 @@ class ResourceService {
       err.statusCode = 400;
       err.errorCode = 'INVALID_QUANTITY_RANGE';
       throw err;
+    }
+    if (payload.status !== undefined && !RESOURCE_STATUSES.includes(String(payload.status).toLowerCase())) {
+      const err = new Error(`Resource status must be one of: ${RESOURCE_STATUSES.join(', ')}.`); err.statusCode = 400; err.errorCode = 'INVALID_STATUS'; throw err;
     }
     if ((payload.latitude === undefined) !== (payload.longitude === undefined)) {
       const err = new Error('Resource latitude and longitude must be supplied together.'); err.statusCode=400; err.errorCode='INCOMPLETE_COORDINATES'; throw err;
@@ -54,7 +61,8 @@ class ResourceService {
   }
 
   async updateResource(id, payload) {
-    await this.getResourceById(id);
+    payload = requireObjectPayload(payload);
+    const current = await this.getResourceById(id);
 
     const amount = payload.amount ?? payload.availableQuantity;
     if (amount !== undefined && (!Number.isFinite(Number(amount)) || Number(amount) < 0)) {
@@ -68,6 +76,14 @@ class ResourceService {
     const updates = { ...payload };
     if (updates.amount !== undefined && updates.availableQuantity === undefined) {
       updates.availableQuantity = Number(updates.amount);
+    }
+    const available = Number(updates.availableQuantity ?? current.availableQuantity ?? current.amount);
+    const total = Number(updates.quantity ?? current.quantity);
+    if (!Number.isFinite(available) || !Number.isFinite(total) || available > total) {
+      const err = new Error('Available quantity must be a non-negative number no greater than total quantity.'); err.statusCode = 400; err.errorCode = 'INVALID_QUANTITY_RANGE'; throw err;
+    }
+    if (updates.status !== undefined && !RESOURCE_STATUSES.includes(String(updates.status).toLowerCase())) {
+      const err = new Error(`Resource status must be one of: ${RESOURCE_STATUSES.join(', ')}.`); err.statusCode = 400; err.errorCode = 'INVALID_STATUS'; throw err;
     }
 
     if (updates.latitude !== undefined || updates.longitude !== undefined) {
@@ -99,6 +115,7 @@ class ResourceService {
   }
 
   async allocateResource(id, payload, user) {
+    payload = requireObjectPayload(payload);
     const amount = Number(payload.amount);
     const destination = String(payload.destination || '').trim();
     const priority = String(payload.priority || 'medium').toLowerCase();

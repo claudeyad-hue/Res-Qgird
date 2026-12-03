@@ -6,6 +6,9 @@ import IncidentTable from '../components/incidents/IncidentTable';
 import ReportIncidentModal from '../components/incidents/ReportIncidentModal';
 import Drawer from '../components/common/Drawer';
 import IncidentDrawerContent, { IncidentDrawerActions } from '../components/incidents/IncidentDrawerContent';
+import RecordEditorModal from '../components/common/RecordEditorModal';
+import ConfirmActionModal from '../components/common/ConfirmActionModal';
+import { canManageRecords, canDeleteRecords } from '../utils/recordPermissions.js';
 
 export default function Incidents() {
   const {
@@ -14,12 +17,19 @@ export default function Incidents() {
     assignTeam, updateIncidentStatus,
     isReportModalOpen, openReportModal, closeReportModal,
     reportIncident,
+    isInitialLoading,
+    dataSources,
     user,
     userLocation,
+    updateRecord, deleteRecord,
   } = useApp();
 
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const canEdit = canManageRecords('incidents', user);
+  const canDelete = canDeleteRecords('incidents', user);
 
   const filtered = useMemo(() => {
     return incidents.filter(inc => {
@@ -62,10 +72,16 @@ export default function Incidents() {
           onReportClick={openReportModal}
           canReport={['admin', 'operator', 'responder'].includes(String(user?.role || '').toLowerCase())}
         />
-        <IncidentTable
-          incidents={filtered}
-          onSelectIncident={id => openDrawer('incident', id)}
-        />
+        {isInitialLoading ? (
+          <div className="empty-state" role="status">Loading incident records…</div>
+        ) : dataSources.incidents === 'unavailable' ? (
+          <div className="empty-state" role="alert">Incident records could not be loaded from the service. Refresh to try again.</div>
+        ) : (
+          <IncidentTable
+            incidents={filtered}
+            onSelectIncident={id => openDrawer('incident', id)}
+          />
+        )}
       </div>
 
       {/* Incident Detail Drawer */}
@@ -74,12 +90,16 @@ export default function Incidents() {
         onClose={closeDrawer}
         title={selectedIncident ? `${selectedIncident.type} — ${selectedIncident.id}` : 'Incident'}
         actions={
+          <>
           <IncidentDrawerActions
             incident={selectedIncident}
             onAssignTeam={assignTeam}
             onUpdateStatus={updateIncidentStatus}
             userLocation={userLocation}
           />
+          {selectedIncident && canEdit && <button type="button" className="btn-secondary" onClick={() => setEditing(selectedIncident)}>Edit incident</button>}
+          {selectedIncident && canDelete && <button type="button" className="btn-danger" onClick={() => setDeleting(selectedIncident)}>Delete incident</button>}
+          </>
         }
       >
         <IncidentDrawerContent incident={selectedIncident} userLocation={userLocation} />
@@ -91,6 +111,8 @@ export default function Incidents() {
         onClose={closeReportModal}
         onSubmit={reportIncident}
       />
+      <RecordEditorModal key={`incident-${editing?.id || 'closed'}`} entity="incidents" record={editing} open={Boolean(editing)} onClose={() => setEditing(null)} onSave={(payload) => updateRecord('incidents', editing.id, payload)} />
+      <ConfirmActionModal open={Boolean(deleting)} title="Delete incident?" message={deleting ? `Permanently delete ${deleting.id} — ${deleting.title || deleting.type}? Related incident updates will be removed.` : ''} onCancel={() => setDeleting(null)} onConfirm={async () => { await deleteRecord('incidents', deleting.id); setDeleting(null); closeDrawer(); }} />
     </>
   );
 }

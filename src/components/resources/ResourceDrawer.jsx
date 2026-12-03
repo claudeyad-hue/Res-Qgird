@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Drawer from '../common/Drawer';
 import Badge from '../common/Badge';
 
-export default function ResourceDrawer({ resource, isOpen, onClose, onAllocate, canAllocate = false }) {
+export default function ResourceDrawer({ resource, isOpen, onClose, onAllocate, canAllocate = false, canManage = false, canDelete = false, onEdit, onDelete }) {
   const [qty, setQty] = useState('');
   const [destination, setDestination] = useState('');
   const [priority, setPriority] = useState('medium');
@@ -42,6 +42,8 @@ export default function ResourceDrawer({ resource, isOpen, onClose, onAllocate, 
       onClose={onClose}
       title={resource.type || resource.name || 'Resource'}
       actions={<><button type="button" className="btn-ghost" onClick={onClose}>Close</button>
+        {canManage && <button type="button" className="btn-secondary" onClick={onEdit}>Edit</button>}
+        {canDelete && <button type="button" className="btn-danger" onClick={onDelete}>Delete</button>}
         {canAllocate && <button type="submit" form="resource-allocation-form" className="btn-primary" style={{ marginTop: 0 }} disabled={saving || resource.amount == null}>{saving ? 'Recording…' : 'Record allocation'}</button>}
       </>}
     >

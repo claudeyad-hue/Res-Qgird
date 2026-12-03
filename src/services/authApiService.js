@@ -1,5 +1,5 @@
 import { API_BASE } from './apiConfig.js';
-import { apiFetch, readApiResponse, requireApi } from './apiClient.js';
+import { apiFetch, readApiResponse, readSessionToken, requireApi } from './apiClient.js';
 
 const TOKEN_KEY = 'resquard_auth_token';
 
@@ -15,6 +15,43 @@ function normalizeUser(user) {
 
 export const authApiService = {
   isConfigured: Boolean(API_BASE),
+
+  async register({ name, email, password, role, phone, organization }) {
+    requireApi();
+    const response = await apiFetch('auth/register', { method: 'POST', body: JSON.stringify({ name, email, password, role, phone, organization }) });
+    const payload = await readApiResponse(response, 'Registration failed');
+    return payload.data;
+  },
+
+  async verifyEmail(token) {
+    const response = await apiFetch('auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) });
+    return readApiResponse(response, 'Email verification failed');
+  },
+
+  async resendVerification(email) {
+    const response = await apiFetch('auth/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
+    return readApiResponse(response, 'Could not request a verification email');
+  },
+
+  async requestPasswordReset(email) {
+    const response = await apiFetch('auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email }) });
+    return readApiResponse(response, 'Could not request a password reset');
+  },
+
+  async resetPassword(token, password) {
+    const response = await apiFetch('auth/password-reset/confirm', { method: 'POST', body: JSON.stringify({ token, password }) });
+    return readApiResponse(response, 'Could not reset password');
+  },
+
+  async listPendingUsers() {
+    const response = await apiFetch('auth/users/pending');
+    return readApiResponse(response, 'Could not load account requests');
+  },
+
+  async reviewUser(userId, approved, role) {
+    const response = await apiFetch(`auth/users/${encodeURIComponent(userId)}/review`, { method: 'PATCH', body: JSON.stringify({ approved, role }) });
+    return readApiResponse(response, 'Could not update account access');
+  },
 
   async login(email, password) {
     requireApi();
@@ -33,6 +70,12 @@ export const authApiService = {
     const response = await apiFetch('auth/me');
     const payload = await readApiResponse(response, 'Your session could not be restored');
     return normalizeUser(payload.data);
+  },
+
+  async logout() {
+    if (!API_BASE || !readSessionToken()) return;
+    const response = await apiFetch('auth/logout', { method: 'POST' });
+    return readApiResponse(response, 'Could not sign out');
   },
 
   clearSession() {

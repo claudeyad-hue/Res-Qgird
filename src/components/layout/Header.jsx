@@ -33,7 +33,7 @@ export default function Header({ title, subtitle }) {
           >
             ☰
           </button>
-          {user && <button type="button" className="header-sign-out" onClick={() => { signOut(); navigate('/login', { replace: true }); }}>
+          {user && <button type="button" className="header-sign-out" onClick={() => { void signOut().finally(() => navigate('/login', { replace: true })); }}>
             Sign out
           </button>}
           <button
