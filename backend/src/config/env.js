@@ -23,6 +23,7 @@ const FRONTEND_ACTION_ORIGIN = FRONTEND_URL.split(',')[0].trim().replace(/\/$/, 
 const SMTP_HOST = process.env.SMTP_HOST || '';
 const SMTP_PORT = parseInt(process.env.SMTP_PORT, 10) || 587;
 const SMTP_SECURE = process.env.SMTP_SECURE === 'true';
+const SMTP_REQUIRE_TLS = process.env.SMTP_REQUIRE_TLS !== 'false' && !SMTP_SECURE;
 const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASSWORD = process.env.SMTP_PASSWORD || '';
 const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER;
@@ -80,6 +81,7 @@ export const env = {
   SMTP_HOST,
   SMTP_PORT,
   SMTP_SECURE,
+  SMTP_REQUIRE_TLS,
   SMTP_USER,
   SMTP_PASSWORD,
   SMTP_FROM,

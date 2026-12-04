@@ -11,7 +11,8 @@
     "db:check": "node scripts/databaseStatus.js",
     "hospitals:sync": "node scripts/syncOfficialHospitals.js",
     "ambulances:sync": "node scripts/syncOfficialAmbulances.js",
-    "test": "node scripts/runTests.js"
+    "test": "node scripts/authUnitTests.js && node scripts/runTests.js",
+    "test:auth": "node scripts/authUnitTests.js && node scripts/authServiceUnitTests.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

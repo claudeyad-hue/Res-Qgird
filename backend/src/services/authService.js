@@ -1,9 +1,9 @@
-import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { query, withTransaction } from '../config/database.js';
 import env from '../config/env.js';
 import { assertEmailConfigured, sendActionEmail } from './emailService.js';
 import { generateToken } from '../utils/generateToken.js';
+import { hashPassword, normalizeEmail, verifyPassword } from '../utils/authCredentials.js';
 
 const REQUESTABLE_ROLES = new Set(['operator', 'government_authority', 'police', 'fire_department', 'medical', 'rescue_team', 'volunteer']);
 const ASSIGNABLE_ROLES = new Set([...REQUESTABLE_ROLES, 'admin']);
@@ -33,17 +33,22 @@ class AuthService {
   }
 
   async registerUser({ name, email, password, phone = '', organization = 'Disaster Management Authority', role = 'volunteer' }) {
-    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(email);
     if (!String(name || '').trim() || String(name).trim().length > 100 || !/^\S+@\S+\.\S+$/.test(normalizedEmail) || typeof password !== 'string' || password.length < 10 || password.length > 200) {
       throw httpError(400, 'INVALID_REGISTRATION', 'A name, valid email address, and password of 10 to 200 characters are required.');
     }
     if (!REQUESTABLE_ROLES.has(role)) throw httpError(400, 'INVALID_ROLE', 'Choose a valid ResQGrid account category.');
     assertEmailConfigured();
     makeActionUrl(env.EMAIL_VERIFICATION_URL, 'preflight');
-    const hash = await bcrypt.hash(password, 12);
+    const hash = await hashPassword(password);
     let created;
     try {
       created = await withTransaction(async (client) => {
+        // Serialize registrations for the same normalized address so case variants
+        // cannot race past the existing case-sensitive unique constraint.
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [normalizedEmail]);
+        const existing = await client.query('SELECT id FROM users WHERE lower(btrim(email))=$1 LIMIT 1', [normalizedEmail]);
+        if (existing.rows[0]) throw httpError(409, 'USER_EXISTS', 'An account with this email address already exists.');
         const result = await client.query(
           'INSERT INTO users(name,email,password_hash,role,requested_role,phone,organization,email_verified,is_approved) VALUES($1,$2,$3,\'viewer\',$4,$5,$6,false,false) RETURNING *',
           [name.trim(), normalizedEmail, hash, role, String(phone || '').slice(0, 50), String(organization || 'Disaster Management Authority').slice(0, 200)],
@@ -61,10 +66,11 @@ class AuthService {
   }
 
   async loginUser({ email, password }) {
-    if (!email || !password) throw httpError(400, 'INVALID_CREDENTIALS', 'Please provide both email and password.');
-    const result = await query('SELECT * FROM users WHERE email=$1', [String(email).trim().toLowerCase()]);
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail || !password) throw httpError(400, 'INVALID_CREDENTIALS', 'Please provide both email and password.');
+    const result = await query('SELECT * FROM users WHERE lower(btrim(email))=$1 ORDER BY (btrim(email)=$1) DESC, created_at DESC LIMIT 1', [normalizedEmail]);
     const user = result.rows[0];
-    if (!user || !await bcrypt.compare(password, user.password_hash)) throw httpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+    if (!user || !await verifyPassword(password, user.password_hash)) throw httpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
     if (!user.is_active) throw httpError(401, 'ACCOUNT_DEACTIVATED', 'Your account is deactivated. Contact an administrator.');
     if (!user.email_verified) throw httpError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email address before signing in.');
     if (!user.is_approved) throw httpError(403, 'ACCOUNT_PENDING_APPROVAL', 'Your account is awaiting administrator approval.');
@@ -86,8 +92,8 @@ class AuthService {
   async resendVerification(email) {
     assertEmailConfigured();
     makeActionUrl(env.EMAIL_VERIFICATION_URL, 'preflight');
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    const result = await query('SELECT id,email,email_verified FROM users WHERE email=$1', [normalizedEmail]);
+    const normalizedEmail = normalizeEmail(email);
+    const result = await query('SELECT id,email,email_verified FROM users WHERE lower(btrim(email))=$1 ORDER BY (btrim(email)=$1) DESC, created_at DESC LIMIT 1', [normalizedEmail]);
     if (result.rows[0] && !result.rows[0].email_verified) {
       const user = result.rows[0];
       const token = await withTransaction((client) => this.createActionToken(client, user.id, 'email_verification', 30));
@@ -99,8 +105,8 @@ class AuthService {
   async requestPasswordReset(email) {
     assertEmailConfigured();
     makeActionUrl(env.PASSWORD_RESET_URL, 'preflight');
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    const result = await query('SELECT id,email,is_active FROM users WHERE email=$1', [normalizedEmail]);
+    const normalizedEmail = normalizeEmail(email);
+    const result = await query('SELECT id,email,is_active FROM users WHERE lower(btrim(email))=$1 ORDER BY (btrim(email)=$1) DESC, created_at DESC LIMIT 1', [normalizedEmail]);
     if (result.rows[0]?.is_active) {
       const user = result.rows[0];
       const token = await withTransaction((client) => this.createActionToken(client, user.id, 'password_reset', 20));
@@ -112,7 +118,7 @@ class AuthService {
   async resetPassword(rawToken, password) {
     if (typeof password !== 'string' || password.length < 10 || password.length > 200) throw httpError(400, 'INVALID_PASSWORD', 'Password must be 10 to 200 characters.');
     if (typeof rawToken !== 'string' || rawToken.length < 30 || rawToken.length > 200) throw httpError(400, 'INVALID_RESET_TOKEN', 'This password reset link is invalid or expired.');
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await hashPassword(password);
     await withTransaction(async (client) => {
       const result = await client.query("SELECT id,user_id FROM auth_action_tokens WHERE token_hash=$1 AND purpose='password_reset' AND consumed_at IS NULL AND expires_at>now() FOR UPDATE", [digest(rawToken)]);
       if (!result.rows[0]) throw httpError(400, 'INVALID_RESET_TOKEN', 'This password reset link is invalid or expired.');

@@ -22,6 +22,7 @@ function getTransport() {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
+    requireTLS: env.SMTP_REQUIRE_TLS,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
     // Fail quickly on blocked Railway egress or an unreachable SMTP server.
     connectionTimeout: 10_000,
