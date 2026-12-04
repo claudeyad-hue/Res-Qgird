@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import authApiService from '../services/authApiService.js';
 
 export default function AuthAction({ mode }) {
+  const location = useLocation();
   const [params] = useSearchParams();
   const token = params.get('token') || '';
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => mode === 'resend' ? (location.state?.email || '') : '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');

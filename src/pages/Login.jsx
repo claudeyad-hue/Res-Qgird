@@ -9,11 +9,13 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
+    setErrorCode('');
     if (!email.trim() || !password) {
       setError('Enter your work email and password.');
       return;
@@ -24,6 +26,7 @@ export default function Login() {
       navigate(location.state?.from || '/dashboard', { replace: true });
     } catch (loginError) {
       setError(loginError.message || 'Sign in failed. Check your credentials and try again.');
+      setErrorCode(loginError.code || '');
     } finally {
       setSubmitting(false);
     }
@@ -41,10 +44,15 @@ export default function Login() {
         )}
         <form className="auth-form" onSubmit={handleSubmit}>
           <label htmlFor="login-email">Work email</label>
-          <input id="login-email" name="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={!authApiConfigured || submitting} />
+          <input id="login-email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={!authApiConfigured || submitting} />
           <label htmlFor="login-password">Password</label>
           <input id="login-password" name="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={!authApiConfigured || submitting} />
           {error && <p className="auth-error" role="alert">{error}</p>}
+          {errorCode === 'EMAIL_NOT_VERIFIED' && email.trim() && (
+            <p className="auth-footnote">
+              <Link to="/resend-verification" state={{ email: email.trim() }}>Resend verification email</Link>
+            </p>
+          )}
           <button className="btn-primary auth-submit" type="submit" disabled={!authApiConfigured || submitting}>
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>

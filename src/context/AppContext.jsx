@@ -218,7 +218,7 @@ export function AppProvider({ children }) {
 
   // Initial load of incidents, teams, and zones via service layer
   useEffect(() => {
-    if (authLoading) return undefined;
+    if (authLoading || !user) return undefined;
     setIsInitialLoading(true);
     let cancelled = false;
     async function loadInitialData() {
@@ -268,7 +268,7 @@ export function AppProvider({ children }) {
 
   // Live updates / controlled polling (Section W: refresh every 25 seconds)
   useEffect(() => {
-    if (!API_BASE) return undefined;
+    if (!API_BASE || authLoading || !user) return undefined;
     const interval = setInterval(async () => {
       try {
         setIsPolling(true);
@@ -318,7 +318,7 @@ export function AppProvider({ children }) {
     }, 25000);
 
     return () => clearInterval(interval);
-  }, [notificationsEnabled]);
+  }, [notificationsEnabled, user, authLoading]);
 
   // Sync theme with document element
   useEffect(() => {
