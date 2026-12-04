@@ -26,6 +26,12 @@ const SMTP_SECURE = process.env.SMTP_SECURE === 'true';
 const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASSWORD = process.env.SMTP_PASSWORD || '';
 const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER;
+const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+const RESEND_FROM = process.env.RESEND_FROM || '';
+const MAILJET_API_KEY = process.env.MAILJET_API_KEY || '';
+const MAILJET_API_SECRET = process.env.MAILJET_API_SECRET || '';
+const MAILJET_FROM = process.env.MAILJET_FROM || '';
+const EMAIL_PROVIDER = (process.env.EMAIL_PROVIDER || (RESEND_API_KEY ? 'resend' : MAILJET_API_KEY ? 'mailjet' : 'smtp')).toLowerCase();
 const EMAIL_VERIFICATION_URL = process.env.EMAIL_VERIFICATION_URL || `${FRONTEND_ACTION_ORIGIN}/verify-email`;
 const PASSWORD_RESET_URL = process.env.PASSWORD_RESET_URL || `${FRONTEND_ACTION_ORIGIN}/reset-password`;
 const RATE_LIMIT_WINDOW_MINUTES = parseInt(process.env.RATE_LIMIT_WINDOW_MINUTES, 10) || 15;
@@ -77,6 +83,12 @@ export const env = {
   SMTP_USER,
   SMTP_PASSWORD,
   SMTP_FROM,
+  EMAIL_PROVIDER,
+  RESEND_API_KEY,
+  RESEND_FROM,
+  MAILJET_API_KEY,
+  MAILJET_API_SECRET,
+  MAILJET_FROM,
   EMAIL_VERIFICATION_URL,
   PASSWORD_RESET_URL,
   RATE_LIMIT_WINDOW_MINUTES,

@@ -16,7 +16,7 @@ npm run dev
 
 The API does not use in-memory fallback storage. In development without PostgreSQL, the server starts so the health endpoint can report not-ready; database-backed requests return an error. Production startup requires `DATABASE_URL` and `JWT_SECRET`.
 
-Registration, verification, and password reset email delivery additionally require `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. `EMAIL_VERIFICATION_URL` and `PASSWORD_RESET_URL` can override the frontend action URLs; they default to `/verify-email` and `/reset-password` on the first `FRONTEND_URL` origin. When SMTP is missing, email actions return a configuration error without claiming delivery. Never commit these values.
+Registration, verification, and password reset email delivery use `EMAIL_PROVIDER=mailjet` with `MAILJET_API_KEY`, `MAILJET_API_SECRET`, and a validated `MAILJET_FROM` sender, or `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` and `RESEND_FROM`. The existing `smtp` provider remains supported where the host allows outbound SMTP. `EMAIL_VERIFICATION_URL` and `PASSWORD_RESET_URL` can override the frontend action URLs; they default to `/verify-email` and `/reset-password` on the first `FRONTEND_URL` origin. Email credentials must only be configured in the hosting provider's secret settings and must never be committed.
 
 ## Data model
 
@@ -43,6 +43,7 @@ Writes are parameterized. New registrations remain unverified and pending approv
 ## Deployment
 
 - **Railway API:** use `/backend` as the service root and select `/backend/railway.json` as the config file. Set `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL`. Keep the database URL private. Railway provides its internal PostgreSQL URL as a Railway variable reference; the API does not need a public database endpoint.
+- **Free Render API option:** deploy the root `render.yaml` Blueprint. It runs only the existing API (no migrations) and keeps PostgreSQL on Railway. Set its `DATABASE_URL` to Railway's public/external TCP connection URL (Railway's private `*.railway.internal` hostname cannot be reached from Render), preserve the existing `JWT_SECRET`, and supply validated Mailjet sender settings. After Render creates a URL, set Vercel's `VITE_API_BASE_URL` to that origin and redeploy the frontend. Free Render services sleep when idle, and their first request can be slow.
 - **Vercel frontend:** set `VITE_API_BASE_URL` to the public backend origin. Only the API URL is public.
 
 ## Existing MongoDB data
