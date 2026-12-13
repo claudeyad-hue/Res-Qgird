@@ -21,8 +21,7 @@ export default function Profile() {
   const rows = [
     ['Name', user?.name],
     ['Email', user?.email],
-    ['Email verification', user?.emailVerified ? 'Verified' : 'Not verified'],
-    ['Account approval', user?.isApproved ? 'Approved' : 'Awaiting administrator approval'],
+    ['Account access', user?.requestedRole && user?.role === 'viewer' ? 'Viewer access; role request pending' : user?.isApproved ? 'Approved' : 'Awaiting administrator approval'],
     ['Requested role', user?.requestedRole?.replaceAll('_', ' ') || '—'],
     ['Phone', user?.phone],
     ['Role', roleLabels[user?.role] || user?.role],
@@ -31,7 +30,7 @@ export default function Profile() {
 
   return (
     <>
-      <Header title={user ? 'Profile' : 'Preview profile'} subtitle={user ? 'Account details supplied by your organization.' : 'No account is signed in while the backend is disconnected.'} />
+      <Header title={user ? 'Profile' : 'Demo profile'} subtitle={user ? 'Account details supplied by your organization.' : 'The public demo does not require an account. Staff sign-in is optional.'} />
       <div className="screen-body">
         <section className="panel profile-panel" aria-label="Account profile">
           <div className="profile-summary">

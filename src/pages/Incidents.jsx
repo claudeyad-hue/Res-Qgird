@@ -8,7 +8,6 @@ import Drawer from '../components/common/Drawer';
 import IncidentDrawerContent, { IncidentDrawerActions } from '../components/incidents/IncidentDrawerContent';
 import RecordEditorModal from '../components/common/RecordEditorModal';
 import ConfirmActionModal from '../components/common/ConfirmActionModal';
-import { canManageRecords, canDeleteRecords } from '../utils/recordPermissions.js';
 
 export default function Incidents() {
   const {
@@ -19,7 +18,6 @@ export default function Incidents() {
     reportIncident,
     isInitialLoading,
     dataSources,
-    user,
     userLocation,
     updateRecord, deleteRecord,
   } = useApp();
@@ -28,8 +26,8 @@ export default function Incidents() {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const canEdit = canManageRecords('incidents', user);
-  const canDelete = canDeleteRecords('incidents', user);
+  const canEdit = true;
+  const canDelete = true;
 
   const filtered = useMemo(() => {
     return incidents.filter(inc => {
@@ -61,7 +59,7 @@ export default function Incidents() {
     <>
       <Header
         title="Incidents"
-        subtitle="Track and coordinate active emergencies."
+        subtitle="Fictional training scenarios. Saved reports stay in this browser and do not reach emergency services."
       />
       <div className="screen-body">
         <IncidentFilters
@@ -70,7 +68,7 @@ export default function Incidents() {
           searchQuery={search}
           onSearchChange={setSearch}
           onReportClick={openReportModal}
-          canReport={['admin', 'operator', 'responder'].includes(String(user?.role || '').toLowerCase())}
+          canReport
         />
         {isInitialLoading ? (
           <div className="empty-state" role="status">Loading incident records…</div>

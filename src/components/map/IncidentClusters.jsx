@@ -9,7 +9,6 @@ export default function IncidentClusters({
   userLocation,
   onOpenDrawer,
   onUpdateStatus,
-  userRole,
   onSelectForRouting,
   activeRoutingIncidentId,
 }) {
@@ -125,7 +124,6 @@ export default function IncidentClusters({
                 userLocation={userLocation}
                 onOpenDrawer={onOpenDrawer}
                 onUpdateStatus={onUpdateStatus}
-                userRole={userRole}
                 onSelectForRouting={onSelectForRouting}
                 activeRoutingIncidentId={activeRoutingIncidentId}
               />

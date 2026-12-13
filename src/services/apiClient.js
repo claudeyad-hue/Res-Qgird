@@ -1,15 +1,41 @@
 import { API_BASE, apiUrl } from './apiConfig.js';
+import { getSupabaseAccessToken } from './supabaseClient.js';
+
+const API_REQUEST_TIMEOUT_MS = 20_000;
 
 export function readSessionToken() {
-  try { return sessionStorage.getItem('resquard_auth_token'); } catch { return null; }
+  // Supabase owns session persistence; this synchronous helper is retained for
+  // legacy callers and must never read or expose a locally stored bearer token.
+  return null;
 }
 
 export async function apiFetch(path, options = {}) {
-  const token = readSessionToken();
-  const headers = new Headers(options.headers || {});
-  if (!headers.has('Content-Type') && options.body !== undefined) headers.set('Content-Type', 'application/json');
+  const { timeoutMs = API_REQUEST_TIMEOUT_MS, signal: externalSignal, ...fetchOptions } = options;
+  const token = await getSupabaseAccessToken();
+  const headers = new Headers(fetchOptions.headers || {});
+  if (!headers.has('Content-Type') && fetchOptions.body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  return fetch(apiUrl(path), { ...options, headers });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const abortFromCaller = () => controller.abort(externalSignal.reason);
+  if (externalSignal?.aborted) abortFromCaller();
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+
+  try {
+    return await fetch(apiUrl(path), { ...fetchOptions, headers, signal: controller.signal });
+  } catch (error) {
+    if (timedOut) throw new Error('The server did not respond in time. Please try again.');
+    if (externalSignal?.aborted) throw new Error('The request was cancelled. Please try again.');
+    if (error instanceof TypeError) throw new Error('Unable to reach the server. Check your connection and try again.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', abortFromCaller);
+  }
 }
 
 export function requireApi() {

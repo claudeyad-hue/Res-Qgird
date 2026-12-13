@@ -1,7 +1,6 @@
 import { API_BASE } from './apiConfig.js';
-import { apiFetch, readApiResponse, readSessionToken, requireApi } from './apiClient.js';
-
-const TOKEN_KEY = 'resquard_auth_token';
+import { apiFetch, readApiResponse, requireApi } from './apiClient.js';
+import { isSupabaseConfigured, supabase } from './supabaseClient.js';
 
 function normalizeUser(user) {
   return {
@@ -13,34 +12,48 @@ function normalizeUser(user) {
   };
 }
 
+async function syncBackendProfile() {
+  requireApi();
+  const response = await apiFetch('auth/session', { method: 'POST' });
+  const payload = await readApiResponse(response, 'Could not load your ResQGrid account');
+  return normalizeUser(payload.data);
+}
+
 export const authApiService = {
-  isConfigured: Boolean(API_BASE),
+  isConfigured: Boolean(API_BASE) && isSupabaseConfigured,
 
   async register({ name, email, password, role, phone, organization }) {
-    requireApi();
-    const response = await apiFetch('auth/register', { method: 'POST', body: JSON.stringify({ name, email, password, role, phone, organization }) });
-    const payload = await readApiResponse(response, 'Registration failed');
-    return payload.data;
-  },
-
-  async verifyEmail(token) {
-    const response = await apiFetch('auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) });
-    return readApiResponse(response, 'Email verification failed');
+    if (!supabase) throw new Error('Supabase authentication is not configured. Contact the system administrator.');
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim().toLowerCase(),
+      password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        data: { name: name.trim(), role, phone: phone || '', organization: organization || '' },
+      },
+    });
+    if (error) throw error;
+    if (!data.user) throw new Error('Supabase did not return a registration record. Please try again.');
+    if (!data.session) return { verificationRequired: true };
+    return { verificationRequired: false, user: await syncBackendProfile() };
   },
 
   async resendVerification(email) {
-    const response = await apiFetch('auth/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
-    return readApiResponse(response, 'Could not request a verification email');
+    if (!supabase) throw new Error('Supabase authentication is not configured.');
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim().toLowerCase(), options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
+    if (error) throw error;
   },
 
   async requestPasswordReset(email) {
-    const response = await apiFetch('auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email }) });
-    return readApiResponse(response, 'Could not request a password reset');
+    if (!supabase) throw new Error('Supabase authentication is not configured.');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: `${window.location.origin}/reset-password` });
+    if (error) throw error;
   },
 
-  async resetPassword(token, password) {
-    const response = await apiFetch('auth/password-reset/confirm', { method: 'POST', body: JSON.stringify({ token, password }) });
-    return readApiResponse(response, 'Could not reset password');
+  async resetPassword(password) {
+    if (!supabase) throw new Error('Supabase authentication is not configured.');
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
   },
 
   async listPendingUsers() {
@@ -54,32 +67,26 @@ export const authApiService = {
   },
 
   async login(email, password) {
-    requireApi();
-    const response = await apiFetch('auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: email.trim(), password }),
-    });
-    const payload = await readApiResponse(response, 'Sign in failed');
-    const { token, user } = payload.data || {};
-    if (!token || !user) throw new Error('The authentication service returned an incomplete response.');
-    try { sessionStorage.setItem(TOKEN_KEY, token); } catch { throw new Error('This browser cannot store a sign-in session. Enable session storage and try again.'); }
-    return normalizeUser(user);
+    if (!supabase) throw new Error('Supabase authentication is not configured. Contact the system administrator.');
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    if (error) throw error;
+    try { return await syncBackendProfile(); }
+    catch (error) { await supabase.auth.signOut(); throw error; }
   },
 
-  async getCurrentUser() {
-    const response = await apiFetch('auth/me');
-    const payload = await readApiResponse(response, 'Your session could not be restored');
-    return normalizeUser(payload.data);
-  },
+  async getCurrentUser() { return syncBackendProfile(); },
 
   async logout() {
-    if (!API_BASE || !readSessionToken()) return;
-    const response = await apiFetch('auth/logout', { method: 'POST' });
-    return readApiResponse(response, 'Could not sign out');
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   },
 
-  clearSession() {
-    try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* Session storage may be unavailable. */ }
+  async getAccessToken() {
+    if (!supabase) return null;
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    return data.session?.access_token || null;
   },
 };
 

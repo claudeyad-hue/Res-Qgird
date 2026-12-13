@@ -10,15 +10,17 @@
     "preview": "vite preview",
     "test": "node scripts/testGeospatial.js && npm test --prefix backend",
     "test:geo": "node scripts/testGeospatial.js",
+    "test:demo": "node scripts/testDemoData.js",
     "test:api": "npm test --prefix backend",
+    "test:auth": "node scripts/apiClientUnitTests.js && npm run test:auth --prefix backend",
     "server": "npm start --prefix backend",
     "server:dev": "npm run dev --prefix backend",
     "server:test": "npm test --prefix backend"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@vitejs/plugin-react": "^4.3.4",
     "leaflet": "^1.9.4",
-    "maplibre-gl": "^6.18.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-leaflet": "^5.0.0",

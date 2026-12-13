@@ -11,15 +11,12 @@ import ReportIncidentMapModal from '../components/map/ReportIncidentMapModal';
 
 export default function MapPage() {
   const {
-    user,
     incidents,
     hospitals,
     drawer,
     closeDrawer,
     assignTeam,
     updateIncidentStatus,
-    requestHospitalTransfer,
-    transferRequests,
     reportIncident,
     isReportModalOpen,
     openReportModal,
@@ -60,8 +57,8 @@ export default function MapPage() {
   return (
     <>
       <Header
-        title="Disaster Response Map"
-        subtitle="Map incidents, response teams, and hazard overlays. Data source and refresh time are shown on the map."
+        title="Emergency Map"
+        subtitle="Map fictional exercise incidents, responder teams and directory listings. Markers are not live."
       />
 
       {/* Interactive Search & Filter Controls (Section J) */}
@@ -77,7 +74,7 @@ export default function MapPage() {
         timeRangeFilter={timeRangeFilter}
         onTimeRangeFilterChange={setTimeRangeFilter}
         onReportClick={() => openReportModal()}
-        canReport={['admin', 'operator', 'responder'].includes(String(user?.role || '').toLowerCase())}
+        canReport
         onResetFilters={handleResetFilters}
       />
 
@@ -96,7 +93,7 @@ export default function MapPage() {
       >
         <MapLegend />
         <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-          Tip: Click on any marker or hazard zone for telemetry and dispatch options.
+          Demo markers are fictional. Route controls show map directions only; they do not dispatch responders.
         </span>
       </div>
 
@@ -136,9 +133,8 @@ export default function MapPage() {
         isOpen={drawer.isOpen && drawer.type === 'hospital'}
         onClose={closeDrawer}
         scrim="mobile-only"
-        onTransfer={requestHospitalTransfer}
-        alreadyRequested={selectedHospital ? Boolean(transferRequests[selectedHospital.id]) : false}
-        canRequestTransfer={Boolean(user)}
+        alreadyRequested={false}
+        canRequestTransfer={false}
       />
 
       {/* Report Incident Modal (Section L) */}

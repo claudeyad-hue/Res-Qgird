@@ -4,7 +4,7 @@ Canonical Express 4 backend for the React console. Operational data is stored in
 
 ## Local configuration
 
-Use Node.js 20 or newer. Copy the variable names from the repository `.env.example` into `backend/.env` (or the repository `.env`). Set a private `DATABASE_URL`, a strong `JWT_SECRET`, and `FRONTEND_URL`. `DB_POOL_MAX` controls the `pg` pool size (default 10); `DB_SSL=true` enables TLS and `DB_SSL_CA` accepts a trusted CA certificate when the provider requires one. Never put database credentials in a `VITE_*` variable.
+Use Node.js 20 or newer. Configure private `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `FRONTEND_URL`. `DB_POOL_MAX` controls the `pg` pool size (default 10); `DB_SSL=true` enables TLS. Never put database credentials in a `VITE_*` variable.
 
 ```sh
 npm ci
@@ -14,9 +14,9 @@ npm run dev
 
 `db:migrate` applies ordered SQL migrations from `backend/db/migrations` and records them in `schema_migrations`. The database role used for migrations needs permission to create application tables. Run the API with a restricted role that has only the required table CRUD and sequence permissions. `npm run db:check` reports connection, migration and table status. `npm test` runs PostgreSQL, SQL and HTTP checks and requires a migrated database in `DATABASE_URL`.
 
-The API does not use in-memory fallback storage. In development without PostgreSQL, the server starts so the health endpoint can report not-ready; database-backed requests return an error. Production startup requires `DATABASE_URL` and `JWT_SECRET`.
+The API does not use in-memory fallback storage. In development without PostgreSQL, the server starts so the health endpoint can report not-ready; database-backed requests return an error. Production startup requires `DATABASE_URL`; protected routes also require the Supabase URL and publishable key to verify access tokens server-side.
 
-Registration, verification, and password reset email delivery support `EMAIL_PROVIDER=mailjet` with `MAILJET_API_KEY`, `MAILJET_API_SECRET`, and a validated `MAILJET_FROM` sender; `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` and `RESEND_FROM`; or `EMAIL_PROVIDER=smtp` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_REQUIRE_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. On Railway, prefer the HTTPS Mailjet or Resend API. If using Gmail SMTP, use a Google App Password (with 2-Step Verification enabled), port 587, `SMTP_SECURE=false`, and `SMTP_REQUIRE_TLS=true`; a normal Gmail account password will be rejected by Google. `EMAIL_VERIFICATION_URL` and `PASSWORD_RESET_URL` can override the frontend action URLs; they default to `/verify-email` and `/reset-password` on the first `FRONTEND_URL` origin. Email credentials must only be configured in the hosting provider's secret settings and must never be committed.
+Supabase sends signup verification and password reset emails. Configure its production SMTP sender and URL allowlist in the dedicated ResQGrid Supabase project. New accounts receive the least-privileged viewer role; administrator approval remains required for elevated operational roles.
 
 ## Data model
 
@@ -29,7 +29,7 @@ Every endpoint is available under `/api` and `/api/v1`.
 | Area | Routes |
 | --- | --- |
 | Health | `GET /health` |
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/password-reset/request`, `POST /auth/password-reset/confirm`, `GET /auth/me`, admin `GET /auth/users/pending` and `PATCH /auth/users/:userId/review`, `PATCH /auth/users/:userId/hospitals` |
+| Auth | `POST /auth/session` (Supabase bearer required), admin `GET /auth/users/pending` and `PATCH /auth/users/:userId/review`, `PATCH /auth/users/:userId/hospitals` |
 | Incidents | `GET/POST /incidents`, `GET/PUT/PATCH/DELETE /incidents/:id`, `PATCH /incidents/:id/status`, `GET /incidents/:id/history`, `GET /incidents/nearby?latitude=&longitude=&radiusKm=` |
 | SOS | `POST /sos`, authenticated `GET /sos`, `GET /sos/:id`, `PATCH /sos/:id/status`, `GET /sos/nearby?latitude=&longitude=&radiusMeters=` |
 | Hospitals | `GET/POST /hospitals`, `GET /hospitals/:id`, `GET /hospitals/nearest`, `GET /hospitals/nearby`, `PUT/PATCH/DELETE /hospitals/:id`, `PATCH /hospitals/:id/availability` |
@@ -38,11 +38,11 @@ Every endpoint is available under `/api` and `/api/v1`.
 | Ambulances | `GET /ambulances`, `GET /ambulances/nearby`, `GET /ambulances/:id`; admin-only write routes |
 | Dashboard and routing | `GET /dashboard/summary`, `POST /routes/incident`, `POST /routes/hospital` |
 
-Writes are parameterized. New registrations remain unverified and pending approval, and can only receive a requested category; an administrator must approve and assign the operational role. Email verification and password-reset tokens are hashed, one-use, and expire. Migration `003_auth_verification.sql` preserves existing accounts as verified while defaulting new accounts to unverified. Writes to incidents, resources, hospitals, and teams retain the existing environment-based development policy and require authorization in production. Hospital availability is restricted to assigned hospital administrators and global medical/government authority accounts.
+Writes are parameterized. Supabase verifies email and credentials; every protected API request validates the Supabase access token server-side and resolves the identity to the existing PostgreSQL user record. Existing local roles, approvals, organization data, and operational records remain authoritative. Writes to incidents, resources, hospitals, and teams retain existing authorization policies.
 
 ## Deployment
 
-- **Railway API:** use `/backend` as the service root and select `/backend/railway.json` as the config file. Set `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL`. Keep the database URL private. Railway provides its internal PostgreSQL URL as a Railway variable reference; the API does not need a public database endpoint.
+- **Railway API:** use `/backend` as the service root and select `/backend/railway.json` as the config file. Set `NODE_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `FRONTEND_URL`.
 - **Free Render API option:** deploy the root `render.yaml` Blueprint. It runs only the existing API (no migrations) and keeps PostgreSQL on Railway. Set its `DATABASE_URL` to Railway's public/external TCP connection URL (Railway's private `*.railway.internal` hostname cannot be reached from Render), preserve the existing `JWT_SECRET`, and supply validated Mailjet sender settings. After Render creates a URL, set Vercel's `VITE_API_BASE_URL` to that origin and redeploy the frontend. Free Render services sleep when idle, and their first request can be slow.
 - **Vercel frontend:** set `VITE_API_BASE_URL` to the public backend origin. Only the API URL is public.
 

@@ -7,13 +7,11 @@ export default function IncidentPopup({
   userLocation,
   onOpenDrawer,
   onUpdateStatus,
-  userRole,
   onSelectForRouting,
   activeRoutingIncidentId,
 }) {
   if (!incident) return null;
 
-  const isCoordinatorOrAdmin = ['admin', 'operator', 'responder'].includes(String(userRole || '').toLowerCase());
 
   const handleDirections = (e) => {
     e.preventDefault();
@@ -39,6 +37,7 @@ export default function IncidentPopup({
         </div>
         <Badge severity={incident.severity?.toLowerCase() || 'medium'} />
       </div>
+      <div className="popup-label" style={{ margin: '4px 0 8px' }}>SIMULATED DEMO INCIDENT · NOT LIVE</div>
 
       <div className="popup-grid">
         <div className="popup-item">
@@ -116,7 +115,7 @@ export default function IncidentPopup({
           Directions ↗
         </button>
 
-        {isCoordinatorOrAdmin && !isResolved && (
+        {!isResolved && (
           <>
             {!hasTeam && onOpenDrawer && (
               <button

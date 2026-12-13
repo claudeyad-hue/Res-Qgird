@@ -19,15 +19,17 @@ export default function Dashboard() {
     assignTeam, updateIncidentStatus,
   } = useApp();
 
+  const summary = dashboardSummary;
+
   const activeIncidents = incidents.filter(i => String(i.status).toLowerCase() !== 'resolved');
-  const activeIncidentCount = dashboardSummary?.activeIncidents ?? activeIncidents.length;
-  const displayedCriticalCount = dashboardSummary?.criticalIncidents ?? criticalCount;
+  const activeIncidentCount = summary?.activeIncidents ?? activeIncidents.length;
+  const displayedCriticalCount = summary?.criticalIncidents ?? criticalCount;
   const recentIncidents = activeIncidents.slice(0, 4);
   const selectedIncident = drawer.type === 'incident' ? incidents.find(i => i.id === drawer.id) : null;
 
   const affectedCounts = incidents.map((incident) => incident.affectedPeople ?? incident.affected).filter((value) => Number.isFinite(Number(value)) && value !== null && value !== '');
-  const totalAffected = dashboardSummary
-    ? Number(dashboardSummary.peopleAffected || 0)
+  const totalAffected = summary
+    ? Number(summary.peopleAffected || 0)
     : affectedCounts.length ? affectedCounts.reduce((sum, value) => sum + Number(value), 0) : null;
   const rescueTeams = teams.filter((team) => ['deployed', 'assigned'].includes(String(team.status || team.availability || '').toLowerCase())).length;
 
@@ -35,7 +37,7 @@ export default function Dashboard() {
     <>
       <Header
         title={`Good morning, ${user?.name?.trim().split(/\s+/)[0] || 'Operations'}`}
-        subtitle="Monitor emergency operations and coordinate response teams."
+        subtitle="Fictional exercise data for demonstrating disaster response workflows."
       />
       <div className="screen-body">
         <SituationBar
@@ -46,10 +48,12 @@ export default function Dashboard() {
         {/* Stats Row */}
         <div className="stat-grid">
           <StatCard value={activeIncidentCount} label="Active incidents" />
+          <StatCard value={incidents.length} label="Total demo incidents" />
           <StatCard value={displayedCriticalCount} label="Critical incidents" />
-          <StatCard value={totalAffected === null ? '—' : totalAffected.toLocaleString()} label="People reported affected" />
-          <StatCard value={dashboardSummary?.hospitalDirectoryCount ?? hospitalStats.total} label="Hospital source listings" />
-          <StatCard value={rescueTeams} label="Units assigned / deployed" />
+          <StatCard value={resources.filter((item) => item.status === 'available').length} label="Demo resources available" />
+          <StatCard value={`${rescueTeams} / ${teams.length}`} label="Demo responders active" />
+          <StatCard value={totalAffected === null ? '—' : totalAffected.toLocaleString()} label="Simulated people affected" />
+          <StatCard value={hospitalStats.total} label="Hospital directory listings" />
         </div>
 
         {/* Map + Active Incidents */}

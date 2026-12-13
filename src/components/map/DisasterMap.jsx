@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polygon } from 'react-leaflet';
 import L from 'leaflet';
 import '../../styles/map.css';
@@ -18,7 +18,6 @@ import RoutingControls from './RoutingControls';
 import RoutingPanel from './RoutingPanel';
 import WeatherWidget from './WeatherWidget';
 import WeatherObservationsLayer from './WeatherObservationsLayer';
-const ThreeDMap = lazy(() => import('./ThreeDMap'));
 import {
   GHAZIABAD_CONFIG,
   isPointInOperationalArea,
@@ -99,7 +98,6 @@ export default function DisasterMap({
     drawer,
     openDrawer,
     updateIncidentStatus,
-    user,
     userLocation,
     setUserLocation,
     showToast,
@@ -114,31 +112,17 @@ export default function DisasterMap({
   } = useApp();
 
   const mapWrapperRef = useRef(null);
-  const mapLibreRef = useRef(null);
   const [mapInstance, setMapInstance] = useState(null);
   const [basemap, setBasemap] = useState('street');
-  const [is3D, setIs3D] = useState(false);
   const [weatherObservation, setWeatherObservation] = useState(null);
   const weatherAvailable = Boolean(weatherObservation && !weatherObservation.isFallback);
   const [isLocating, setIsLocating] = useState(false);
   const [outOfAreaNotice, setOutOfAreaNotice] = useState(null);
   const handleWeatherChange = useCallback((weather) => setWeatherObservation(weather), []);
-  const setMapLibreMap = useCallback((map) => { mapLibreRef.current = map; }, []);
-  const handle3DFallback = useCallback(() => {
-    setIs3D(false);
-    showToast('3D could not start in this browser; returned to the working 2D map.');
-  }, [showToast]);
   const fitMapToCoordinates = useCallback((coordinates) => {
     if (!Array.isArray(coordinates) || coordinates.length < 2) return;
     if (mapInstance) {
       try { mapInstance.fitBounds(L.latLngBounds(coordinates), { padding: [60, 80], animate: true }); } catch { /* invalid route geometry */ }
-    } else if (mapLibreRef.current) {
-      try {
-        const bounds = L.latLngBounds(coordinates);
-        mapLibreRef.current.fitBounds([[bounds.getWest(), bounds.getSouth()], [bounds.getEast(), bounds.getNorth()]], {
-          padding: { top: 60, right: 80, bottom: 60, left: 80 }, duration: 800,
-        });
-      } catch { /* invalid route geometry */ }
     }
   }, [mapInstance]);
 
@@ -285,7 +269,7 @@ export default function DisasterMap({
     setMapLayers({
       incidents: true, hospitals: true, hospitals_government: true, hospitals_private: true,
       hospitals_unclassified: true, hospital_emergency_listed: false, teams: true, zones: true, density: false, shelters: false,
-      resources: false, ambulances: true, incident_fire: true, incident_flood: true,
+      resources: true, ambulances: true, incident_fire: true, incident_flood: true,
       incident_earthquake: true, incident_landslide: true, incident_collapse: true, incident_road: true,
       incident_industrial: true, incident_chemical: true, incident_missing: true, incident_unverified: true,
       zones_flood: true, zones_evacuation: true, zones_hazard: true, weatherObservations: true,
@@ -320,8 +304,6 @@ export default function DisasterMap({
 
           if (mapInstance) {
             mapInstance.flyTo([latitude, longitude], 14, { duration: 1.2 });
-          } else if (mapLibreRef.current) {
-            mapLibreRef.current.flyTo({ center: [longitude, latitude], zoom: 14, duration: 1200 });
           }
           showToast(`Location verified within Ghaziabad (±${Math.round(accuracy)}m). Ready for dispatch routing.`);
         } else {
@@ -486,7 +468,7 @@ export default function DisasterMap({
   return (
     <div
       ref={mapWrapperRef}
-      className={`disaster-map-wrapper variant-${variant} ${is3D ? 'map-is-3d' : ''} ${drawer?.isOpen ? 'has-drawer-open' : ''} ${className}`}
+      className={`disaster-map-wrapper variant-${variant} ${drawer?.isOpen ? 'has-drawer-open' : ''} ${className}`}
       role="region"
       aria-label="Ghaziabad interactive disaster response map"
     >
@@ -562,46 +544,7 @@ export default function DisasterMap({
         </div>
       )}
 
-      <div className="map-view-toggle" role="group" aria-label="Map view">
-        <button type="button" aria-pressed={!is3D} className={!is3D ? 'active' : ''} onClick={() => setIs3D(false)}>2D</button>
-        <button type="button" aria-pressed={is3D} className={is3D ? 'active' : ''} onClick={() => setIs3D(true)}>3D</button>
-      </div>
-
-      {/* The 3D renderer is mounted only on demand; switching back restores Leaflet. */}
-      {is3D ? (
-        <Suspense fallback={<div className="map3d-loading" role="status">Loading 3D terrain map…</div>}>
-        <ThreeDMap
-          center={DEFAULT_CENTER}
-          zoom={DEFAULT_ZOOM}
-          incidents={displayIncidents}
-          hospitals={inAreaHospitals}
-          teams={inAreaTeams}
-          resources={inAreaResources}
-          ambulances={inAreaAmbulances.map((record) => ({ ...record, longitude: record.location.coordinates[0], latitude: record.location.coordinates[1] }))}
-          zones={zones}
-          layers={mapLayers}
-          boundary={GHAZIABAD_CONFIG.boundaryPolygon}
-          weather={weatherObservation}
-          userLocation={userLocation}
-          incidentRoute={incidentRoute}
-          hospitalRoute={hospitalRoute}
-          userRole={user?.role}
-          routingIncidentId={routingIncidentId}
-          mapWrapperRef={mapWrapperRef}
-          isLocating={isLocating}
-          onMapClick={handleMapClick}
-          onIncidentClick={(incident) => handleOpenDrawer('incident', incident.id)}
-          onHospitalClick={(hospital) => handleOpenDrawer('hospital', hospital.id)}
-          onTeamClick={(team) => handleOpenDrawer('team', team.teamId || team.id)}
-          onResourceClick={(resource) => handleOpenDrawer('resource', resource.id)}
-          onUpdateStatus={updateIncidentStatus}
-          onSelectIncidentForRouting={handleSelectIncidentForRouting}
-          onLocateMe={handleLocateMe}
-          onMapReady={setMapLibreMap}
-          onFallbackTo2D={handle3DFallback}
-        />
-        </Suspense>
-      ) : <MapContainer
+      <MapContainer
         center={DEFAULT_CENTER}
         zoom={DEFAULT_ZOOM}
         className="disaster-map-container"
@@ -743,7 +686,6 @@ export default function DisasterMap({
             userLocation={userLocation}
             onOpenDrawer={handleOpenDrawer}
             onUpdateStatus={updateIncidentStatus}
-            userRole={user?.role}
             onSelectForRouting={handleSelectIncidentForRouting}
             activeRoutingIncidentId={routingIncidentId}
           />
@@ -760,6 +702,7 @@ export default function DisasterMap({
             >
               <Popup>
                 <div className="popup-container" style={{ minWidth: '200px' }}>
+                  <div className="popup-label" style={{ marginBottom: '6px' }}>SIMULATED DEMO RESOURCE · NOT LIVE</div>
                   <div className="popup-header">
                     <div>
                       <span className="popup-id">{res.id}</span>
@@ -820,7 +763,7 @@ export default function DisasterMap({
           incident={routingIncident}
           hospital={nearestHospital?.hospital || null}
         />
-      </MapContainer>}
+      </MapContainer>
 
       {/* Top-Right Control Area: Layer Controls & Routing Controls Stack */}
       <div className="map-top-right-controls">
@@ -832,7 +775,6 @@ export default function DisasterMap({
             onToggleLayer={toggleMapLayer}
             basemap={basemap}
             onBasemapChange={setBasemap}
-            is3D={is3D}
             onShowAll={handleShowAvailableLayers}
             onHideOverlays={handleHideOverlays}
             onReset={handleResetLayers}
@@ -876,11 +818,11 @@ export default function DisasterMap({
       <div className="map-live-status">
         <span className={`status-dot ${isPolling ? 'polling' : ''}`} />
         <span>
-          {isPolling ? 'Refreshing data…' : lastUpdated ? `Last app refresh ${lastUpdated}` : 'Waiting for first data refresh'}
+          {lastUpdated || 'Simulated demonstration data'}
         </span>
         <span style={{ opacity: 0.5 }}>|</span>
         <span style={{ color: 'var(--ink)' }}>
-          {displayIncidents.length} Ghaziabad incidents
+          {displayIncidents.length} simulated incidents
         </span>
         <span style={{ opacity: 0.5 }}>|</span>
         <WeatherWidget onWeatherChange={handleWeatherChange} />
@@ -889,7 +831,7 @@ export default function DisasterMap({
           Area: Ghaziabad, UP
         </span>
         <span className="map-data-source-tag">
-          {Object.values(dataSources).includes('API') ? 'API' : 'NO OPERATIONAL FEED'}
+          {Object.values(dataSources).includes('API') ? 'API' : 'SIMULATED DEMO'}
         </span>
       </div>
     </div>

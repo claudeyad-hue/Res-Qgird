@@ -78,7 +78,7 @@ export default function RecordEditorModal({ entity, record = null, open, onClose
 
   return <Modal isOpen={open} onClose={() => { if (!saving) onClose(); }} title={`${editing ? 'Edit' : 'Add'} ${entity.slice(0, -1)}`}>
     <form onSubmit={submit} className="crud-form">
-      <p className="muted-copy">Changes are saved to the connected PostgreSQL API. Server role checks still apply.</p>
+      <p className="muted-copy">Demo changes are saved in this browser only. They do not update an operational system.</p>
       <div className="crud-form-grid">
         {fields[entity].map(([key, label, type, required, options]) => <label className={type === 'textarea' ? 'crud-wide' : ''} key={key} htmlFor={`crud-${entity}-${key}`}>
           {label}

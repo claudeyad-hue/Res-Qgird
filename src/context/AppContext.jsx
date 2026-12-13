@@ -1,16 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { INITIAL_HOSPITALS } from '../data/initialData';
-import incidentService from '../services/incidentService';
-import teamService from '../services/teamService';
-import zoneService from '../services/zoneService';
-import hospitalApiService from '../services/hospitalApiService';
-import ambulanceApiService from '../services/ambulanceApiService';
-import resourceApiService from '../services/resourceApiService';
-import dashboardApiService from '../services/dashboardApiService';
-import recordCrudApiService from '../services/recordCrudApiService.js';
-import { API_BASE } from '../services/apiConfig.js';
+import { DEMO_INITIAL_DATA, mutateDemoCollection, readDemoData, writeDemoData } from '../data/demoData.js';
 import authApiService from '../services/authApiService.js';
-import { readSessionToken } from '../services/apiClient.js';
+import { isSupabaseConfigured, supabase } from '../services/supabaseClient.js';
 
 const AppContext = createContext(null);
 
@@ -42,7 +34,7 @@ function readPreference(key, fallback) {
 
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(() => Boolean(readSessionToken()));
+  const [authLoading, setAuthLoading] = useState(() => isSupabaseConfigured);
 
   // Appearance & Theme State ('system' | 'light' | 'dark')
   const [theme, setTheme] = useState(() => {
@@ -50,36 +42,31 @@ export function AppProvider({ children }) {
     return ['system', 'light', 'dark'].includes(saved) ? saved : 'system';
   });
 
-  // Notifications setting ('Enabled' | 'Disabled')
-  const [notificationsEnabled, setNotificationsEnabled] = useState(() => readPreference('resquard_notifications', 'false') === 'true');
-
   // Data Collections
-  const [incidents, setIncidents] = useState([]);
-  const [teams, setTeams] = useState([]);
-  const [zones, setZones] = useState([]);
-  const [resources, setResources] = useState([]);
-  const [hospitals, setHospitals] = useState(INITIAL_HOSPITALS);
-  const [ambulances, setAmbulances] = useState([]);
-  const [dashboardSummary, setDashboardSummary] = useState(null);
-  const [dataSources, setDataSources] = useState({
-    incidents: 'not connected', teams: 'not connected', hospitals: 'official directory', ambulances: 'not connected', resources: 'not connected', zones: 'not connected',
-  });
-  const [transferRequests, setTransferRequests] = useState({});
+  const [incidents, setIncidents] = useState(() => readDemoData().incidents);
+  const [teams, setTeams] = useState(() => readDemoData().teams);
+  const zones = [];
+  const [resources, setResources] = useState(() => readDemoData().resources);
+  const hospitals = INITIAL_HOSPITALS;
+  const ambulances = [];
+  const dashboardSummary = null;
+  const dataSources = {
+    incidents: 'simulated demo data', teams: 'simulated demo data', hospitals: 'source directory; availability unknown', ambulances: 'availability unknown', resources: 'simulated demo data', zones: 'not connected',
+  };
 
   // User GPS Location (Section D & Z: strictly null until user clicks Locate Me)
   const [userLocation, setUserLocation] = useState(null);
 
   // Real-Time Polling & Telemetry State (Section W)
-  const [lastUpdated, setLastUpdated] = useState('');
-  const [isPolling, setIsPolling] = useState(false);
-  const [isInitialLoading, setIsInitialLoading] = useState(false);
+  const [lastUpdated] = useState('Demo data loaded locally');
+  const isPolling = false;
+  const [isInitialLoading] = useState(false);
 
   // Drawer & Modal State
   const [drawer, setDrawer] = useState({ isOpen: false, type: null, id: null });
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [selectedMapPoint, setSelectedMapPoint] = useState(null);
   const [isPickingLocation, setIsPickingLocation] = useState(false);
-  const knownIncidentIds = useRef(new Set());
 
   // Toast Notification State
   const [toast, setToast] = useState({ show: false, message: '' });
@@ -96,7 +83,7 @@ export function AppProvider({ children }) {
     zones: true,
     density: false,
     shelters: false,
-    resources: false,
+    resources: true,
     ambulances: true,
     incident_fire: true,
     incident_flood: true,
@@ -130,83 +117,77 @@ export function AppProvider({ children }) {
   const signOut = useCallback(async () => {
     try { await authApiService.logout(); } catch { /* Local sign-out still proceeds if the API is unreachable. */ }
     finally {
-      authApiService.clearSession();
       setUser(null);
-      setIncidents([]);
-      setTeams([]);
-      setZones([]);
-      setResources([]);
-      setHospitals(INITIAL_HOSPITALS);
-      setDashboardSummary(null);
-      setDataSources({ incidents: 'not connected', teams: 'not connected', hospitals: 'official directory', resources: 'not connected', zones: 'not connected' });
     }
   }, []);
 
   const refreshEntity = useCallback(async (entity) => {
-    const loaders = {
-      incidents: incidentService.getIncidents,
-      hospitals: hospitalApiService.getHospitals,
-      resources: resourceApiService.getResources,
-      teams: teamService.getTeams,
-      ambulances: ambulanceApiService.getAmbulances,
-    };
-    const setters = { incidents: setIncidents, hospitals: setHospitals, resources: setResources, teams: setTeams, ambulances: setAmbulances };
-    if (!loaders[entity]) throw new Error(`Unknown record type: ${entity}`);
-    const [records, summary] = await Promise.all([loaders[entity](), dashboardApiService.getSummary()]);
-    if (records) setters[entity](records);
-    if (summary) setDashboardSummary(summary);
-    setLastUpdated(new Date().toLocaleTimeString());
-    setDataSources((sources) => ({ ...sources, [entity]: 'API' }));
+    const data = readDemoData();
+    const records = { incidents: data.incidents, teams: data.teams, resources: data.resources }[entity];
+    const setters = { incidents: setIncidents, teams: setTeams, resources: setResources };
+    if (!setters[entity]) throw new Error(`${entity} is not editable in this demonstration.`);
+    setters[entity](records);
     return records;
   }, []);
 
   const mutateRecord = useCallback(async (operation, entity, id, payload) => {
-    const saved = operation === 'create'
-      ? await recordCrudApiService.create(entity, payload)
-      : operation === 'update'
-        ? await recordCrudApiService.update(entity, id, payload)
-        : await recordCrudApiService.remove(entity, id);
-    try {
-      await refreshEntity(entity);
-      const labels = { incidents: 'Incident', hospitals: 'Hospital', resources: 'Resource', teams: 'Team', ambulances: 'Ambulance' };
-      showToast(`${labels[entity]} ${operation === 'remove' ? 'deleted' : operation === 'create' ? 'created' : 'updated'} successfully.`);
-    } catch (refreshError) {
-      showToast(`Saved successfully, but refresh failed: ${refreshError.message}`);
-    }
+    const setters = { incidents: setIncidents, teams: setTeams, resources: setResources };
+    const current = { incidents, teams, resources }[entity];
+    if (!setters[entity] || !Array.isArray(current)) throw new Error(`${entity} is read-only in this demonstration.`);
+    const { records, saved } = mutateDemoCollection(current, operation, entity, id, payload);
+    setters[entity](records);
+    const labels = { incidents: 'Incident', resources: 'Resource', teams: 'Team' };
+    showToast(`${labels[entity]} ${operation === 'remove' ? 'deleted' : operation === 'create' ? 'added' : 'updated'} in demo data.`);
     return saved;
-  }, [refreshEntity, showToast]);
+  }, [incidents, teams, resources, showToast]);
 
   const createRecord = useCallback((entity, payload) => mutateRecord('create', entity, null, payload), [mutateRecord]);
   const updateRecord = useCallback((entity, id, payload) => mutateRecord('update', entity, id, payload), [mutateRecord]);
   const deleteRecord = useCallback((entity, id) => mutateRecord('remove', entity, id), [mutateRecord]);
 
-  useEffect(() => {
-    if (!readSessionToken()) {
-      setAuthLoading(false);
-      return;
-    }
-    let cancelled = false;
-    authApiService.getCurrentUser()
-      .then((account) => { if (!cancelled) setUser(account); })
-      .catch(() => { authApiService.clearSession(); if (!cancelled) setUser(null); })
-      .finally(() => { if (!cancelled) setAuthLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
+  const resetDemoData = useCallback(() => {
+    const fresh = structuredClone(DEMO_INITIAL_DATA);
+    setIncidents(fresh.incidents);
+    setTeams(fresh.teams);
+    setResources(fresh.resources);
+    showToast('Demonstration data reset to the fictional sample records.');
+  }, [showToast]);
 
-  const toggleNotifications = useCallback(async () => {
-    if (!notificationsEnabled && typeof window !== 'undefined' && 'Notification' in window) {
-      let permission = Notification.permission;
-      if (permission === 'default') permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        showToast('Browser notifications were not enabled. Allow them in your browser to receive critical incident alerts.');
-        return;
+  useEffect(() => {
+    try { writeDemoData({ incidents, teams, resources }); }
+    catch (error) { showToast(error.message); }
+  }, [incidents, teams, resources, showToast]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let syncing = false;
+    const loadSession = async () => {
+      if (!isSupabaseConfigured) { setAuthLoading(false); return; }
+      const token = await authApiService.getAccessToken();
+      if (!token) { if (!cancelled) { setUser(null); setAuthLoading(false); } return; }
+      if (syncing) return;
+      syncing = true;
+      try {
+        const account = await authApiService.getCurrentUser();
+        if (!cancelled) setUser(account);
+      } catch {
+        await supabase?.auth.signOut();
+        if (!cancelled) setUser(null);
+      } finally {
+        syncing = false;
+        if (!cancelled) setAuthLoading(false);
       }
-    } else if (!notificationsEnabled) {
-      showToast('This browser does not support notifications.');
-      return;
-    }
-    setNotificationsEnabled((enabled) => !enabled);
-  }, [notificationsEnabled, showToast]);
+    };
+    loadSession().catch(() => { if (!cancelled) setAuthLoading(false); });
+    const { data } = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') { setUser(null); setAuthLoading(false); }
+      if (['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
+        setAuthLoading(true);
+        setTimeout(() => loadSession().catch(() => {}), 0);
+      }
+    }) || { data: null };
+    return () => { cancelled = true; data?.subscription.unsubscribe(); };
+  }, []);
 
   useEffect(() => {
     if (!toast.show) return;
@@ -215,110 +196,6 @@ export function AppProvider({ children }) {
     }, 2500);
     return () => clearTimeout(timer);
   }, [toast]);
-
-  // Initial load of incidents, teams, and zones via service layer
-  useEffect(() => {
-    if (authLoading || !user) return undefined;
-    setIsInitialLoading(true);
-    let cancelled = false;
-    async function loadInitialData() {
-      try {
-        const results = await Promise.allSettled([
-          incidentService.getIncidents(),
-          teamService.getTeams(),
-          zoneService.getZones(),
-          hospitalApiService.getHospitals(),
-          ambulanceApiService.getAmbulances(),
-          resourceApiService.getResources(),
-          dashboardApiService.getSummary(),
-        ]);
-        const [loadedIncidents, loadedTeams, loadedZones, loadedHospitals, loadedAmbulances, loadedResources, loadedDashboard] = results;
-        if (cancelled) return;
-        if (loadedIncidents.status === 'fulfilled') setIncidents(loadedIncidents.value);
-        if (loadedIncidents.status === 'fulfilled') {
-          knownIncidentIds.current = new Set(loadedIncidents.value.map((incident) => incident.id));
-        }
-        if (loadedTeams.status === 'fulfilled') setTeams(loadedTeams.value);
-        if (loadedZones.status === 'fulfilled') setZones(loadedZones.value);
-        if (loadedHospitals.status === 'fulfilled' && loadedHospitals.value) setHospitals(loadedHospitals.value);
-        if (loadedAmbulances.status === 'fulfilled' && loadedAmbulances.value) setAmbulances(loadedAmbulances.value);
-        if (loadedResources.status === 'fulfilled' && loadedResources.value) setResources(loadedResources.value);
-        if (loadedDashboard.status === 'fulfilled' && loadedDashboard.value) setDashboardSummary(loadedDashboard.value);
-        setDataSources({
-          incidents: loadedIncidents.status === 'fulfilled' ? (API_BASE ? 'API' : 'not connected') : 'unavailable',
-          teams: loadedTeams.status === 'fulfilled' ? (API_BASE ? 'API' : 'not connected') : 'unavailable',
-          hospitals: loadedHospitals.status === 'rejected' ? 'unavailable' : loadedHospitals.value && API_BASE ? 'API' : 'official directory',
-          ambulances: loadedAmbulances.status === 'rejected' ? 'unavailable' : Array.isArray(loadedAmbulances.value) ? (API_BASE ? 'API' : 'not connected') : 'not connected',
-          resources: loadedResources.status === 'rejected' ? 'unavailable' : Array.isArray(loadedResources.value) ? (API_BASE ? 'API' : 'not connected') : 'not connected',
-          zones: 'not connected',
-        });
-        for (const result of results) {
-          if (result.status === 'rejected') console.warn('A data service could not be loaded:', result.reason?.message);
-        }
-        setLastUpdated(new Date().toLocaleTimeString());
-      } catch (err) {
-        console.error('Error initializing services:', err);
-      } finally {
-        if (!cancelled) setIsInitialLoading(false);
-      }
-    }
-    loadInitialData();
-    return () => { cancelled = true; };
-  }, [user, authLoading]);
-
-  // Live updates / controlled polling (Section W: refresh every 25 seconds)
-  useEffect(() => {
-    if (!API_BASE || authLoading || !user) return undefined;
-    const interval = setInterval(async () => {
-      try {
-        setIsPolling(true);
-        const [incidentRefresh, summaryRefresh, resourcesRefresh, hospitalsRefresh, teamsRefresh, ambulancesRefresh] = await Promise.allSettled([
-          incidentService.getIncidents(),
-          dashboardApiService.getSummary(),
-          resourceApiService.getResources(),
-          hospitalApiService.getHospitals(),
-          teamService.getTeams(),
-          ambulanceApiService.getAmbulances(),
-        ]);
-        const freshIncidents = incidentRefresh.status === 'fulfilled' ? incidentRefresh.value : null;
-        const freshSummary = summaryRefresh.status === 'fulfilled' ? summaryRefresh.value : null;
-        const newlyCritical = (freshIncidents || []).filter((incident) => {
-          const isNew = !knownIncidentIds.current.has(incident.id);
-          knownIncidentIds.current.add(incident.id);
-          return isNew && String(incident.severity).toLowerCase() === 'critical';
-        });
-        if (notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-          for (const incident of newlyCritical) {
-            new Notification('Critical incident reported', {
-              body: `${incident.title || incident.type} — ${incident.address || incident.location || 'Location pending'}`,
-            });
-          }
-        }
-        if (freshIncidents) setIncidents(freshIncidents);
-        if (freshSummary) setDashboardSummary(freshSummary);
-        if (resourcesRefresh.status === 'fulfilled' && resourcesRefresh.value) setResources(resourcesRefresh.value);
-        if (hospitalsRefresh.status === 'fulfilled' && hospitalsRefresh.value) setHospitals(hospitalsRefresh.value);
-        if (teamsRefresh.status === 'fulfilled' && teamsRefresh.value) setTeams(teamsRefresh.value);
-        if (ambulancesRefresh.status === 'fulfilled' && ambulancesRefresh.value) setAmbulances(ambulancesRefresh.value);
-        setDataSources((sources) => ({
-          ...sources,
-          incidents: incidentRefresh.status === 'fulfilled' ? 'API' : 'unavailable',
-          resources: resourcesRefresh.status === 'fulfilled' && resourcesRefresh.value ? 'API' : 'unavailable',
-          hospitals: hospitalsRefresh.status === 'fulfilled' && hospitalsRefresh.value ? 'API' : 'unavailable',
-          teams: teamsRefresh.status === 'fulfilled' ? 'API' : 'unavailable',
-          ambulances: ambulancesRefresh.status === 'fulfilled' && ambulancesRefresh.value ? 'API' : 'unavailable',
-        }));
-        for (const result of [incidentRefresh, summaryRefresh, resourcesRefresh, hospitalsRefresh, teamsRefresh, ambulancesRefresh]) {
-          if (result.status === 'rejected') console.warn('Polling check encountered error:', result.reason?.message);
-        }
-        setLastUpdated(new Date().toLocaleTimeString());
-      } finally {
-        setTimeout(() => setIsPolling(false), 600);
-      }
-    }, 25000);
-
-    return () => clearInterval(interval);
-  }, [notificationsEnabled, user, authLoading]);
 
   // Sync theme with document element
   useEffect(() => {
@@ -333,10 +210,6 @@ export function AppProvider({ children }) {
   useEffect(() => {
     try { localStorage.setItem('resquard_theme', theme); } catch { /* Ignore preference storage failures. */ }
   }, [theme]);
-
-  useEffect(() => {
-    try { localStorage.setItem('resquard_notifications', String(notificationsEnabled)); } catch { /* Ignore preference storage failures. */ }
-  }, [notificationsEnabled]);
 
   // Derived user avatar initials
   const userName = user?.name;
@@ -371,13 +244,9 @@ export function AppProvider({ children }) {
 
   // Modal handlers
   const openReportModal = useCallback((coords = null) => {
-    if (!API_BASE) {
-      showToast('Incident reporting is unavailable until the backend is connected.');
-      return;
-    }
     if (coords) setSelectedMapPoint(coords);
     setIsReportModalOpen(true);
-  }, [showToast]);
+  }, []);
 
   const closeReportModal = useCallback(() => {
     setIsReportModalOpen(false);
@@ -393,25 +262,14 @@ export function AppProvider({ children }) {
       showToast('Assignment failed: select an existing incident and response team.');
       return false;
     }
-    try {
-      await incidentService.updateIncident(incidentId, {
-        team: assignedTeam.name,
-        assignedTeamId: assignedId,
-        status: 'Assigned',
-      });
-      await teamService.updateTeamStatus(assignedId, 'assigned', incidentId);
-      setIncidents((previous) => previous.map((incident) => incident.id === incidentId
-        ? { ...incident, team: assignedTeam.name, assignedTeamId: assignedId, status: 'Assigned' }
-        : incident));
-      setTeams((previous) => previous.map((team) => (team.teamId === assignedId || team.id === assignedId)
-        ? { ...team, status: 'assigned', availability: 'assigned', currentIncidentId: incidentId }
-        : team));
-      showToast(`${assignedTeam.name} assigned to ${incidentId}.`);
-      return true;
-    } catch (error) {
-      showToast(`Assignment failed: ${error.message}`);
-      return false;
-    }
+    setIncidents((previous) => previous.map((incident) => incident.id === incidentId
+      ? { ...incident, team: assignedTeam.name, assignedTeamId: assignedId, status: 'Assigned', simulated: true }
+      : incident));
+    setTeams((previous) => previous.map((team) => (team.teamId === assignedId || team.id === assignedId)
+      ? { ...team, status: 'assigned', availability: 'assigned', currentIncidentId: incidentId, simulated: true }
+      : team));
+    showToast(`Demo assignment saved locally: ${assignedTeam.name} → ${incidentId}.`);
+    return true;
   }, [teams, incidents, showToast]);
 
   // Incident actions - Advance status workflow (Section O)
@@ -422,84 +280,54 @@ export function AppProvider({ children }) {
     const currentNorm = LEGACY_STATUS_MAP[incident.status] || incident.status;
     const currentIdx = WORKFLOW_ORDER.indexOf(currentNorm);
     const nextStatus = forcedStatus || (currentIdx >= 0 && currentIdx < WORKFLOW_ORDER.length - 1 ? WORKFLOW_ORDER[currentIdx + 1] : currentNorm);
-    try {
-      await incidentService.updateIncident(incidentId, { status: nextStatus });
-      setIncidents((previous) => previous.map((item) => item.id === incidentId ? { ...item, status: nextStatus } : item));
-      showToast(nextStatus === 'Resolved' ? 'Incident marked resolved.' : `Status updated to ${nextStatus}.`);
-      return true;
-    } catch (error) {
-      showToast(`Incident update failed: ${error.message}`);
-      return false;
-    }
+    setIncidents((previous) => previous.map((item) => item.id === incidentId ? { ...item, status: nextStatus, updatedAt: new Date().toISOString(), simulated: true } : item));
+    showToast(`Demo incident status saved locally as ${nextStatus}.`);
+    return true;
   }, [incidents, showToast]);
 
   // Report new incident (Section L: immediate marker, no page reload)
   const reportIncident = useCallback(async (incidentData) => {
-    try {
-      const created = await incidentService.createIncident(incidentData);
-      if (created?.id) knownIncidentIds.current.add(created.id);
-      setIncidents((prev) => [created, ...prev]);
-      closeReportModal();
-      showToast(`Incident ${created.id} reported successfully.`);
-      return created;
-    } catch (err) {
-      showToast(`Error saving incident: ${err.message}`);
-    }
+    const created = {
+      ...incidentData,
+      id: `DEMO-INC-${Date.now()}`,
+      address: incidentData.location,
+      affected: Number(incidentData.affectedPeople || 0),
+      severity: String(incidentData.severity || 'medium').toLowerCase(),
+      status: 'Reported',
+      reportedAt: new Date().toISOString(),
+      simulated: true,
+      desc: incidentData.description,
+    };
+    setIncidents((prev) => [created, ...prev]);
+    closeReportModal();
+    showToast('Simulated incident saved to this browser only. No emergency service was contacted.');
+    return created;
   }, [closeReportModal, showToast]);
 
   // Resource actions
   const allocateResource = useCallback(async (resourceId, quantity, destination, priority) => {
     const resource = resources.find((item) => item.id === resourceId);
     if (!resource || resource.amount == null || !Number.isFinite(Number(quantity)) || quantity <= 0 || quantity > resource.amount || !String(destination || '').trim()) return false;
-    try {
-      const saved = await resourceApiService.allocate(resource, quantity, destination, priority);
-      const updated = saved || {
-        ...resource,
-        amount: resource.amount - quantity,
-        status: resource.amount - quantity <= 0 ? 'depleted' : resource.amount - quantity < 1000 ? 'low' : 'available',
-        allocations: [...(resource.allocations || []), { amount: Number(quantity), destination: String(destination).trim(), priority, allocatedAt: new Date().toISOString(), allocatedBy: user?.id }],
-      };
-      setResources((previous) => previous.map((item) => item.id === resourceId ? updated : item));
-      closeDrawer();
-      showToast(`${quantity.toLocaleString()} ${resource.unit || ''} allocated to ${destination} (${priority} priority).`.trim());
-      return true;
-    } catch (error) {
-      showToast(`Resource allocation failed: ${error.message}`);
-      return false;
-    }
-  }, [resources, user, closeDrawer, showToast]);
-
-  // Hospital actions
-  const requestHospitalTransfer = useCallback((hospitalId) => {
-    setTransferRequests((prev) => ({
-      ...prev,
-      [hospitalId]: true,
-    }));
-    showToast('Transfer request sent.');
-  }, [showToast]);
-
-  const updateHospitalAvailability = useCallback(async (hospitalId, availability) => {
-    const updated = await hospitalApiService.updateAvailability(hospitalId, availability);
-    setHospitals((current) => current.map((hospital) => hospital.id === hospitalId ? {
-      ...hospital,
-      ...updated,
-      liveAvailability: updated.liveAvailability,
-      availabilityLabel: null,
-    } : hospital));
-    showToast('Hospital availability update recorded.');
-    return updated;
-  }, [showToast]);
+    const updated = {
+      ...resource,
+      amount: resource.amount - Number(quantity),
+      status: resource.amount - Number(quantity) <= 0 ? 'depleted' : resource.amount - Number(quantity) < 50 ? 'low' : 'available',
+      allocations: [...(resource.allocations || []), { amount: Number(quantity), destination: String(destination).trim(), priority, allocatedAt: new Date().toISOString(), simulated: true }],
+      simulated: true,
+    };
+    setResources((previous) => previous.map((item) => item.id === resourceId ? updated : item));
+    closeDrawer();
+    showToast('Demo resource allocation saved locally. No supplies were dispatched.');
+    return true;
+  }, [resources, closeDrawer, showToast]);
 
   // Hospital capacity aggregations
   const hospitalStats = useMemo(() => {
-    const availabilityUpdates = hospitals
-      .map((hospital) => hospital.liveAvailability?.updatedAt)
-      .filter(Boolean);
     return {
       total: hospitals.length,
       mapped: hospitals.filter((hospital) => Number.isFinite(hospital.latitude) && Number.isFinite(hospital.longitude)).length,
-      availabilityUpdates: availabilityUpdates.length,
-      liveAvailabilityConnected: availabilityUpdates.length > 0,
+      availabilityUpdates: 0,
+      liveAvailabilityConnected: false,
     };
   }, [hospitals]);
 
@@ -533,8 +361,7 @@ export function AppProvider({ children }) {
     theme,
     setTheme,
     toggleAppearance: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    notificationsEnabled,
-    toggleNotifications,
+    resetDemoData,
 
     // Data Collections
     incidents,
@@ -551,7 +378,6 @@ export function AppProvider({ children }) {
     ambulances,
     dataSources,
     hospitalStats,
-    transferRequests,
 
     // Real-Time
     userLocation,
@@ -564,8 +390,6 @@ export function AppProvider({ children }) {
     updateIncidentStatus,
     reportIncident,
     allocateResource,
-    requestHospitalTransfer,
-    updateHospitalAvailability,
 
     // Drawer & Modal
     drawer,

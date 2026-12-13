@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: '◈' },
-  { to: '/map', label: 'Live Map', icon: '◎' },
+  { to: '/map', label: 'Emergency Map', icon: '◎' },
   { to: '/incidents', label: 'Incidents', icon: '⚠' },
   { to: '/resources', label: 'Resources', icon: '◧' },
   { to: '/teams', label: 'Teams', icon: '⚑' },

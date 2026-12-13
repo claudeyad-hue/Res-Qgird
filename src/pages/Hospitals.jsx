@@ -4,22 +4,15 @@ import Header from '../components/layout/Header';
 import HospitalTable from '../components/hospitals/HospitalTable';
 import HospitalDrawer from '../components/hospitals/HospitalDrawer';
 import StatCard from '../components/common/StatCard';
-import RecordEditorModal from '../components/common/RecordEditorModal';
-import ConfirmActionModal from '../components/common/ConfirmActionModal';
-import { canManageRecords, canDeleteRecords } from '../utils/recordPermissions.js';
 
 export default function Hospitals() {
   const {
-    hospitals, hospitalStats, user, updateHospitalAvailability,
+    hospitals, hospitalStats,
     drawer, openDrawer, closeDrawer,
-    requestHospitalTransfer, transferRequests,
-    createRecord, updateRecord, deleteRecord, isInitialLoading, dataSources,
+    isInitialLoading, dataSources,
   } = useApp();
-  const [editing, setEditing] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState(null);
-  const canEdit = canManageRecords('hospitals', user);
-  const canDelete = canDeleteRecords('hospitals', user);
+  const canEdit = false;
+  const canDelete = false;
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [ownership, setOwnership] = useState('all');
@@ -72,18 +65,14 @@ export default function Hospitals() {
         hospital={selectedHospital}
         isOpen={drawer.isOpen && drawer.type === 'hospital'}
         onClose={closeDrawer}
-        onTransfer={requestHospitalTransfer}
-        alreadyRequested={selectedHospital ? !!transferRequests[selectedHospital.id] : false}
-        canRequestTransfer={Boolean(user)}
-        canUpdateAvailability={['admin', 'medical', 'government_authority'].includes(user?.role) || (user?.role === 'hospital_admin' && user?.hospitalIds?.includes(selectedHospital?.id))}
-        onUpdateAvailability={updateHospitalAvailability}
+        alreadyRequested={false}
+        canRequestTransfer={false}
+        canUpdateAvailability={false}
         canManage={canEdit}
         canDelete={canDelete}
-        onEdit={() => setEditing(selectedHospital)}
-        onDelete={() => setDeleting(selectedHospital)}
+        onEdit={() => {}}
+        onDelete={() => {}}
       />
-      <RecordEditorModal key={`hospital-${editing?.id || (adding ? 'new' : 'closed')}`} entity="hospitals" record={editing} open={adding || Boolean(editing)} onClose={() => { setAdding(false); setEditing(null); }} onSave={(payload) => adding ? createRecord('hospitals', payload) : updateRecord('hospitals', editing.id, payload)} />
-      <ConfirmActionModal open={Boolean(deleting)} title="Delete hospital?" message={deleting ? `Delete ${deleting.name}? Related specialties, source URLs, availability, and user assignments will be removed by the database relationship.` : ''} onCancel={() => setDeleting(null)} onConfirm={async () => { await deleteRecord('hospitals', deleting.id); setDeleting(null); closeDrawer(); }} />
     </>
   );
 }

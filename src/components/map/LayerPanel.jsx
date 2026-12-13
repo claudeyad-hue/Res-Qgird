@@ -69,7 +69,7 @@ const layerKeyForAvailability = {
 
 export default function LayerPanel({
   layers, availableLayers = {}, onToggleLayer, basemap = 'street', onBasemapChange,
-  onShowAll, onHideOverlays, onReset, dataUpdated, layerSources = {}, is3D = false,
+  onShowAll, onHideOverlays, onReset, dataUpdated, layerSources = {},
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -116,7 +116,7 @@ export default function LayerPanel({
         <div className="layer-panel-body" role="region" aria-label="Layer controls">
           <label className="layer-search-label" htmlFor="map-layer-search">Search layers</label>
           <input id="map-layer-search" className="layer-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search layers…" />
-          {!is3D && <section className="layer-category">
+          <section className="layer-category">
             <button className="layer-category-heading" type="button" onClick={() => toggleCategory('basemaps')} aria-expanded={normalizedQuery ? true : expanded.basemaps}>
               <span>🗺️</span><span>Base Maps</span><span>{normalizedQuery || expanded.basemaps ? '−' : '+'}</span>
             </button>
@@ -127,8 +127,7 @@ export default function LayerPanel({
                 {basemap === item.id && !item.unavailable && <span className="layer-visible">Selected</span>}
               </button>
             ))}
-          </section>}
-          {is3D && <p className="layer-3d-note">3D mode uses satellite imagery, terrain elevation and mapped building heights. Use the camera controls to tilt or rotate the view.</p>}
+          </section>
 
           {filteredCategories.map((category) => (
             <section className="layer-category" key={category.id}>

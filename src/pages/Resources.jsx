@@ -6,21 +6,18 @@ import ResourceDrawer from '../components/resources/ResourceDrawer';
 import StatCard from '../components/common/StatCard';
 import RecordEditorModal from '../components/common/RecordEditorModal';
 import ConfirmActionModal from '../components/common/ConfirmActionModal';
-import { canManageRecords, canDeleteRecords } from '../utils/recordPermissions.js';
-
-const CAN_ALLOCATE_ROLES = new Set(['admin', 'operator', 'medical']);
 
 export default function Resources() {
-  const { resources, dataSources, isInitialLoading, user, drawer, openDrawer, closeDrawer, allocateResource, createRecord, updateRecord, deleteRecord } = useApp();
+  const { resources, dataSources, isInitialLoading, drawer, openDrawer, closeDrawer, allocateResource, createRecord, updateRecord, deleteRecord } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const selectedResource = drawer.type === 'resource' ? resources.find((resource) => resource.id === drawer.id) : null;
-  const canAllocate = CAN_ALLOCATE_ROLES.has(String(user?.role || '').toLowerCase());
-  const canManage = canManageRecords('resources', user);
-  const canDelete = canDeleteRecords('resources', user);
+  const canAllocate = true;
+  const canManage = true;
+  const canDelete = true;
   const filteredResources = useMemo(() => resources.filter((resource) => {
     const query = search.trim().toLowerCase();
     const text = `${resource.id || ''} ${resource.name || ''} ${resource.type || ''} ${resource.location || ''}`.toLowerCase();
@@ -32,11 +29,11 @@ export default function Resources() {
 
   return (
     <>
-      <Header title="Emergency resources" subtitle="Review listed stock and record authorized allocations." />
+      <Header title="Emergency resources" subtitle="Fictional inventory for demonstration. No supplies are dispatched." />
       <div className="screen-body">
         {canManage && <div className="crud-toolbar"><button type="button" className="btn-primary" onClick={() => setAdding(true)}>Add resource</button></div>}
         {dataSources.resources !== 'API' && <div className="data-source-notice" role="note">
-          Resource records are not connected to a verified live inventory feed. Availability is not reported.
+          Quantities and listed availability are fictional examples, not a verified live inventory.
         </div>}
         <div className="stat-grid stat-grid-3" style={{ marginBottom: 'var(--space-section)' }}>
           <StatCard value={haveRecords ? resources.length : '—'} label="Listed resource records" />

@@ -3,20 +3,19 @@ import { useApp } from '../context/AppContext';
 import Header from '../components/layout/Header';
 import RecordEditorModal from '../components/common/RecordEditorModal';
 import ConfirmActionModal from '../components/common/ConfirmActionModal';
-import { canManageRecords, canDeleteRecords } from '../utils/recordPermissions.js';
 
 export default function Teams() {
-  const { teams, user, isInitialLoading, dataSources, createRecord, updateRecord, deleteRecord } = useApp();
+  const { teams, isInitialLoading, dataSources, createRecord, updateRecord, deleteRecord } = useApp();
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const canManage = canManageRecords('teams', user);
-  const canDelete = canDeleteRecords('teams', user);
+  const canManage = true;
+  const canDelete = true;
   const visible = useMemo(() => teams.filter((team) => `${team.teamCode} ${team.name} ${team.type} ${team.location}`.toLowerCase().includes(search.trim().toLowerCase())), [teams, search]);
 
   return <>
-    <Header title="Response teams" subtitle="Manage teams and their availability in the connected PostgreSQL service." />
+    <Header title="Response teams" subtitle="Fictional responder records for demonstration only." />
     <div className="screen-body">
       <div className="crud-toolbar">
         <label>Search teams<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, type, code or location" /></label>

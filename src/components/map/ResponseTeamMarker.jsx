@@ -43,6 +43,7 @@ export default function ResponseTeamMarker({ team, onSelectIncident }) {
               {team.status}
             </span>
           </div>
+          <div className="popup-label" style={{ margin: '4px 0 8px' }}>SIMULATED DEMO RESPONDER · NOT LIVE</div>
 
           <div className="popup-grid">
             <div className="popup-item">

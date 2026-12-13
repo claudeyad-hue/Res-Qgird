@@ -1,21 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import authApiService from '../services/authApiService.js';
 
 export default function Login() {
-  const { signIn, authApiConfigured } = useApp();
+  const { signIn, authApiConfigured, user, authLoading } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => {
+    if (!authLoading && user) navigate(location.state?.from || '/dashboard', { replace: true });
+  }, [authLoading, user, navigate, location.state]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [errorCode, setErrorCode] = useState('');
+  const [resendAvailable, setResendAvailable] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
-    setErrorCode('');
+    setResendAvailable(false);
+    setResendMessage('');
     if (!email.trim() || !password) {
       setError('Enter your work email and password.');
       return;
@@ -26,7 +32,7 @@ export default function Login() {
       navigate(location.state?.from || '/dashboard', { replace: true });
     } catch (loginError) {
       setError(loginError.message || 'Sign in failed. Check your credentials and try again.');
-      setErrorCode(loginError.code || '');
+      setResendAvailable(/email not confirmed|email.*confirm|not verified/i.test(loginError.message || ''));
     } finally {
       setSubmitting(false);
     }
@@ -40,7 +46,7 @@ export default function Login() {
         <h1 id="login-title">Sign in to your workspace</h1>
         <p className="auth-description">Use your authorized operations account to continue.</p>
         {!authApiConfigured && (
-          <div className="auth-notice" role="status">Sign in is unavailable because the backend URL is not configured. Contact the system administrator.</div>
+          <div className="auth-notice" role="status">Sign in is unavailable because the authentication provider or backend URL is not configured. Contact the system administrator.</div>
         )}
         <form className="auth-form" onSubmit={handleSubmit}>
           <label htmlFor="login-email">Work email</label>
@@ -48,17 +54,13 @@ export default function Login() {
           <label htmlFor="login-password">Password</label>
           <input id="login-password" name="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={!authApiConfigured || submitting} />
           {error && <p className="auth-error" role="alert">{error}</p>}
-          {errorCode === 'EMAIL_NOT_VERIFIED' && email.trim() && (
-            <p className="auth-footnote">
-              <Link to="/resend-verification" state={{ email: email.trim() }}>Resend verification email</Link>
-            </p>
-          )}
           <button className="btn-primary auth-submit" type="submit" disabled={!authApiConfigured || submitting}>
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        {resendAvailable && <div className="auth-footnote"><button type="button" className="auth-text-button" onClick={async () => { setResendMessage(''); try { await authApiService.resendVerification(email); setResendMessage('A new verification email has been sent.'); } catch (err) { setResendMessage(err.message || 'Could not resend the email.'); } }}>Resend verification email</button>{resendMessage && <p role="status">{resendMessage}</p>}</div>}
         <p className="auth-footnote">Access is managed by your organization. Contact an administrator if your account is not active.</p>
-        <nav className="auth-links" aria-label="Account help"><Link to="/register">Request an account</Link><Link to="/forgot-password">Forgot password?</Link><Link to="/resend-verification">Resend verification email</Link></nav>
+        <nav className="auth-links" aria-label="Account help"><Link to="/register">Request an account</Link><Link to="/forgot-password">Forgot password?</Link></nav>
       </section>
     </main>
   );

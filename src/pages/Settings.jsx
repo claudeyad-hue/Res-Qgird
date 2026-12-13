@@ -15,7 +15,7 @@ function SettingRow({ label, value, onClick, actionLabel }) {
 }
 
 export default function Settings() {
-  const { theme, toggleAppearance, notificationsEnabled, toggleNotifications, dataSources, authApiConfigured, user } = useApp();
+  const { theme, toggleAppearance, dataSources, resetDemoData } = useApp();
   const themeLabel = theme === 'dark' ? 'Dark' : theme === 'light' ? 'Light' : 'System default';
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Browser default';
   const sourceRows = Object.entries(dataSources || {});
@@ -32,23 +32,17 @@ export default function Settings() {
           </section>
 
           <section className="panel settings-panel">
-            <div className="panel-head"><h3>Notifications</h3></div>
-            <SettingRow label="Browser alerts for new critical incidents" value={notificationsEnabled ? 'Enabled' : 'Disabled'} actionLabel={notificationsEnabled ? 'Disable' : 'Enable'} onClick={toggleNotifications} />
-            <p className="settings-help">Alerts require browser permission and an active incident API connection.</p>
-          </section>
-
-          <section className="panel settings-panel">
             <div className="panel-head"><h3>Data connections</h3></div>
-            <SettingRow label="Backend API" value={authApiConfigured ? 'Configured' : 'Not configured'} />
-            <SettingRow label="Operational mode" value={authApiConfigured ? 'Backend configured' : 'Preview · backend not configured'} />
+            <SettingRow label="Operational mode" value="Local simulated demonstration" />
+            <SettingRow label="Emergency API" value="Not connected" />
             {sourceRows.map(([name, source]) => <SettingRow key={name} label={`${name[0].toUpperCase()}${name.slice(1)}`} value={source} />)}
-            <p className="settings-help">Unavailable sources are not active operational feeds. Availability figures are only shown when supplied by a connected source.</p>
+            <p className="settings-help">Simulation actions stay in this browser. Hospital directory entries are source listings; live capacity is unknown.</p>
           </section>
 
           <section className="panel settings-panel">
-            <div className="panel-head"><h3>Privacy &amp; storage</h3></div>
-            <SettingRow label="Theme and alert preferences" value="Stored in this browser" />
-            <SettingRow label="Authentication session" value={user ? 'Stored for this browser session' : authApiConfigured ? 'Not signed in' : 'Preview mode · no session'} />
+            <div className="panel-head"><h3>Demo data</h3></div>
+            <SettingRow label="Incidents, resources and teams" value="Saved in this browser" />
+            <SettingRow label="Restore original fictional samples" value="This resets local demo edits" actionLabel="Reset demo data" onClick={() => { if (window.confirm('Reset incidents, resources, and responder records to the original fictional samples?')) resetDemoData(); }} />
           </section>
 
           <section className="panel settings-panel">

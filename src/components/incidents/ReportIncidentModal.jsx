@@ -127,7 +127,8 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
             max="100000000"
           />
         </div>
-        {error && <p className="form-error" role="alert">{error}</p>}
+      <p className="data-source-notice" role="note">Simulated report only. It is saved in this browser and is not sent to emergency services.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button
             className="btn-secondary"
@@ -144,7 +145,7 @@ export default function ReportIncidentModal({ isOpen, onClose, onSubmit }) {
             type="submit"
             disabled={submitting}
           >
-            {submitting ? 'Saving incident…' : 'Submit report'}
+            {submitting ? 'Saving demo…' : 'Save demo incident'}
           </button>
         </div>
       </form>

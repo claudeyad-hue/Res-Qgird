@@ -176,37 +176,26 @@ export function IncidentDrawerActions({
   onAssignTeam,
   onUpdateStatus,
 }) {
-  const { user, teams } = useApp();
+  const { teams } = useApp();
   const [selectedTeamId, setSelectedTeamId] = React.useState('');
   if (!incident) return null;
 
   const isResolved = incident.status === 'Resolved';
   const hasTeam = Boolean(incident.team || incident.assignedTeamId);
 
-  // Authorization check (Section I)
-  const isAuthorized = ['admin', 'operator', 'responder'].includes(String(user?.role || '').toLowerCase());
-
-  if (!isAuthorized) {
-    return (
-      <div style={{ fontSize: '12px', color: 'var(--ink-muted)', padding: '8px 0' }}>
-        Read-only access: an authorized incident operator role is required to modify incident state.
-      </div>
-    );
-  }
-
   return (
     <>
       {!hasTeam && (
         teams.length ? <>
           <select aria-label="Select response team" value={selectedTeamId} onChange={(event) => setSelectedTeamId(event.target.value)}>
-            <option value="">Select a connected response team</option>
+            <option value="">Select a simulated response team</option>
             {teams.map((team) => <option key={team.teamId || team.id} value={team.teamId || team.id}>{team.name}</option>)}
           </select>
           <button type="button" className="btn-ghost" disabled={!selectedTeamId} onClick={() => {
             const team = teams.find((item) => (item.teamId || item.id) === selectedTeamId);
             if (team) onAssignTeam(incident.id, team.name, team.teamId || team.id);
           }}>Assign Selected Team</button>
-        </> : <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Team assignment unavailable: no connected response teams.</span>
+        </> : <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>No simulated response teams are available.</span>
       )}
 
       <button

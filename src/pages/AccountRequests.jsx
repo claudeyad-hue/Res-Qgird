@@ -51,15 +51,15 @@ export default function AccountRequests() {
     finally { setBusyId(''); }
   };
 
-  return <><Header title="Account requests" subtitle="Review verified users before granting operational access." /><div className="screen-body">
+  return <><Header title="Account requests" subtitle="Review requested account categories for users who currently have viewer access." /><div className="screen-body">
       {user?.role !== 'admin' ? <div className="form-error" role="alert">Administrator access is required.</div> : <section className="panel crud-panel" aria-label="Pending account requests">
       <div className="crud-panel-header"><h2>Pending requests</h2><button type="button" className="btn-secondary" onClick={() => { setLoading(true); void load(); }} disabled={loading}>Refresh</button></div>
       {error && <p className="form-error" role="alert">{error}</p>}{success && <p className="auth-notice" role="status">{success}</p>}
       {loading ? <p role="status">Loading account requests…</p> : records.length === 0 ? <p>No pending account requests.</p> : <div className="crud-record-list">
         {records.map((account) => <article className="crud-record" key={account.id}>
-          <div><h3>{account.name}</h3><p>{account.email} · {account.organization || 'Organization not provided'}</p><p>{account.emailVerified ? 'Email verified' : 'Email not verified'}{account.phone ? ` · ${account.phone}` : ''}</p></div>
+          <div><h3>{account.name}</h3><p>{account.email} · {account.organization || 'Organization not provided'}{account.phone ? ` · ${account.phone}` : ''}</p></div>
           <label className="account-role-select">Role requested<select value={roles[account.id] || 'volunteer'} onChange={(event) => setRoles((current) => ({ ...current, [account.id]: event.target.value }))}>{roleOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
-          <div className="crud-record-actions"><button type="button" className="btn-primary" onClick={() => review(account, true)} disabled={busyId === account.id || !account.emailVerified}>{busyId === account.id ? 'Saving…' : 'Approve'}</button><button type="button" className="btn-secondary" onClick={() => review(account, false)} disabled={busyId === account.id}>{busyId === account.id ? 'Saving…' : 'Decline'}</button></div>
+          <div className="crud-record-actions"><button type="button" className="btn-primary" onClick={() => review(account, true)} disabled={busyId === account.id}>{busyId === account.id ? 'Saving…' : 'Approve'}</button><button type="button" className="btn-secondary" onClick={() => review(account, false)} disabled={busyId === account.id}>{busyId === account.id ? 'Saving…' : 'Decline'}</button></div>
         </article>)}
       </div>}
     </section>}

@@ -83,7 +83,7 @@ export default function ReportIncidentMapModal({
           fetchAddress(lat, lng);
         },
         (err) => {
-          alert(`GPS unavailable: ${err.message}`);
+          setCoordError(`GPS location unavailable: ${err.message}`);
         },
         { timeout: 8000 }
       );

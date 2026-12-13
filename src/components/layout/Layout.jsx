@@ -5,15 +5,15 @@ import Toast from '../common/Toast';
 import { useApp } from '../../context/AppContext';
 
 export default function Layout() {
-  const { isInitialLoading, authApiConfigured } = useApp();
+  const { isInitialLoading } = useApp();
   return (
     <div className="shell">
       <Sidebar />
       <main className="main">
-        {!authApiConfigured && <div className="backend-preview-notice" role="status">
-          <strong>PREVIEW · BACKEND NOT CONFIGURED</strong>
-          <span>Incident, response-team, resource, ambulance and hazard-zone feeds are empty. The hospital directory remains available; reporting and dispatch require a connected backend.</span>
-        </div>}
+        <div className="backend-preview-notice" role="note">
+          <strong>SIMULATED DEMONSTRATION</strong>
+          <span>Incidents, responder status and resource quantities are fictional and saved only in this browser. No emergency report or dispatch is sent.</span>
+        </div>
         {isInitialLoading && <div className="global-loading" role="status">Loading operational records…</div>}
         <Outlet />
       </main>
