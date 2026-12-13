@@ -19,5 +19,5 @@ export default function AuthCallback() {
     finish().catch((reason) => { if (active) setError(reason.message || 'Could not complete email verification.'); });
     return () => { active = false; };
   }, [navigate]);
-  return <main className="auth-screen"><section className="auth-panel"><h1>Verifying your email</h1>{error ? <><p className="auth-error" role="alert">{error}</p><Link to="/staff/login">Return to sign in</Link></> : <p role="status">Finishing your sign-in securely…</p>}</section></main>;
+  return <main className="auth-screen"><section className="auth-panel"><h1>Verifying your email</h1>{error ? <><p className="auth-error" role="alert">{error}</p><Link to="/login">Return to sign in</Link></> : <p role="status">Finishing your sign-in securely…</p>}</section></main>;
 }

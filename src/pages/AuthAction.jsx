@@ -46,6 +46,6 @@ export default function AuthAction({ mode }) {
       {error && <p className="auth-error" role="alert">{error}</p>}{message && <p className="auth-notice" role="status">{message}</p>}
       <button className="btn-primary auth-submit" type="submit" disabled={!authApiService.isConfigured || busy}>{busy ? 'Sending…' : mode === 'reset' ? 'Update password' : 'Send email'}</button>
     </form>
-    <p className="auth-footnote"><Link to="/staff/login">Return to sign in</Link></p>
+    <p className="auth-footnote"><Link to="/login">Return to sign in</Link></p>
   </section></main>;
 }

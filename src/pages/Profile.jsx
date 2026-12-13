@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import Header from '../components/layout/Header';
 
@@ -17,12 +18,11 @@ const roleLabels = {
 };
 
 export default function Profile() {
-  const { user, avatarInitials } = useApp();
+  const { user, avatarInitials, signOut } = useApp();
+  const navigate = useNavigate();
   const rows = [
     ['Name', user?.name],
     ['Email', user?.email],
-    ['Account access', user?.requestedRole && user?.role === 'viewer' ? 'Viewer access; role request pending' : user?.isApproved ? 'Approved' : 'Awaiting administrator approval'],
-    ['Requested role', user?.requestedRole?.replaceAll('_', ' ') || '—'],
     ['Phone', user?.phone],
     ['Role', roleLabels[user?.role] || user?.role],
     ['Organization', user?.organization],
@@ -30,7 +30,7 @@ export default function Profile() {
 
   return (
     <>
-      <Header title={user ? 'Profile' : 'Demo profile'} subtitle={user ? 'Account details supplied by your organization.' : 'The public demo does not require an account. Staff sign-in is optional.'} />
+      <Header title="Profile" subtitle="Your ResQGrid account details." />
       <div className="screen-body">
         <section className="panel profile-panel" aria-label="Account profile">
           <div className="profile-summary">
@@ -46,7 +46,7 @@ export default function Profile() {
               <div className="kv"><span>Assigned hospital IDs</span><span>{user.hospitalIds?.join(', ') || 'No facilities assigned'}</span></div>
             )}
           </div>
-          <p className="profile-note">For account changes or role updates, contact your system administrator.</p>
+          <div className="profile-details"><button className="header-sign-out" type="button" onClick={() => { void signOut().finally(() => navigate('/login', { replace: true })); }}>Sign out</button></div>
         </section>
       </div>
     </>

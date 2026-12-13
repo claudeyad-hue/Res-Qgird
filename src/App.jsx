@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import Layout from './components/layout/Layout';
 import Dashboard from './pages/Dashboard';
@@ -22,20 +22,21 @@ function ProtectedLayout() {
   const { user, authLoading } = useApp();
   const location = useLocation();
   if (authLoading) return <main className="auth-screen" role="status">Checking your sign-in…</main>;
-  if (!user || user.role !== 'admin') return <Navigate to="/dashboard" state={{ from: location }} replace />;
-  return <Layout />;
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  return <Outlet />;
 }
 
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/staff/login" element={<Login />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/staff/login" element={<Navigate to="/login" replace />} />
       <Route path="/register" element={<Register />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/forgot-password" element={<AuthAction mode="forgot" />} />
       <Route path="/reset-password" element={<AuthAction mode="reset" />} />
-      <Route element={<Layout />}>
+      <Route element={<ProtectedLayout />}>
+       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/map" element={<MapPage />} />
@@ -46,9 +47,8 @@ function AppRoutes() {
         <Route path="/ambulances" element={<Ambulances />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
-      </Route>
-      <Route element={<ProtectedLayout />}>
         <Route path="/account-requests" element={<AccountRequests />} />
+      </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

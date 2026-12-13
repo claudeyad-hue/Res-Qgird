@@ -179,11 +179,13 @@ export function AppProvider({ children }) {
       }
     };
     loadSession().catch(() => { if (!cancelled) setAuthLoading(false); });
-    const { data } = supabase?.auth.onAuthStateChange((event) => {
+    const { data } = supabase?.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') { setUser(null); setAuthLoading(false); }
-      if (['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
-        setAuthLoading(true);
-        setTimeout(() => loadSession().catch(() => {}), 0);
+      if (['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED', 'PASSWORD_RECOVERY'].includes(event)) {
+        if (!session?.user) { setUser(null); setAuthLoading(false); return; }
+        const metadata = session.user.user_metadata || {};
+        setUser({ ...metadata, id: session.user.id, email: session.user.email, name: metadata.name || session.user.email, role: metadata.role || 'user' });
+        setAuthLoading(false);
       }
     }) || { data: null };
     return () => { cancelled = true; data?.subscription.unsubscribe(); };

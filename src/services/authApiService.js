@@ -1,5 +1,4 @@
-import { API_BASE } from './apiConfig.js';
-import { apiFetch, readApiResponse, requireApi } from './apiClient.js';
+import { apiFetch, readApiResponse } from './apiClient.js';
 import { isSupabaseConfigured, supabase } from './supabaseClient.js';
 
 function normalizeUser(user) {
@@ -12,30 +11,28 @@ function normalizeUser(user) {
   };
 }
 
-async function syncBackendProfile() {
-  requireApi();
-  const response = await apiFetch('auth/session', { method: 'POST' });
-  const payload = await readApiResponse(response, 'Could not load your ResQGrid account');
-  return normalizeUser(payload.data);
+function fromSupabaseUser(user) {
+  if (!user) return null;
+  const metadata = user.user_metadata || {};
+  return normalizeUser({ ...metadata, id: user.id, email: user.email, name: metadata.name || user.email, role: metadata.role || 'user' });
 }
 
 export const authApiService = {
-  isConfigured: Boolean(API_BASE) && isSupabaseConfigured,
+  isConfigured: isSupabaseConfigured,
 
-  async register({ name, email, password, role, phone, organization }) {
+  async register({ name, email, password }) {
     if (!supabase) throw new Error('Supabase authentication is not configured. Contact the system administrator.');
     const { data, error } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
-        data: { name: name.trim(), role, phone: phone || '', organization: organization || '' },
+        data: { name: name.trim() },
       },
     });
     if (error) throw error;
     if (!data.user) throw new Error('Supabase did not return a registration record. Please try again.');
-    if (!data.session) return { verificationRequired: true };
-    return { verificationRequired: false, user: await syncBackendProfile() };
+    return { verificationRequired: !data.session, user: fromSupabaseUser(data.user) };
   },
 
   async resendVerification(email) {
@@ -70,11 +67,16 @@ export const authApiService = {
     if (!supabase) throw new Error('Supabase authentication is not configured. Contact the system administrator.');
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (error) throw error;
-    try { return await syncBackendProfile(); }
-    catch (error) { await supabase.auth.signOut(); throw error; }
+    const { data } = await supabase.auth.getUser();
+    return fromSupabaseUser(data.user);
   },
 
-  async getCurrentUser() { return syncBackendProfile(); },
+  async getCurrentUser() {
+    if (!supabase) return null;
+    const { data, error } = await supabase.auth.getUser();
+    if (error) throw error;
+    return fromSupabaseUser(data.user);
+  },
 
   async logout() {
     if (!supabase) return;
